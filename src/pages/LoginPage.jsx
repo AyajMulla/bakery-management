@@ -14,14 +14,14 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const success = await login(mobile, password);
+    const result = await login(mobile, password);
 
-if (success) {
-  toast.success("Welcome back owner👋");
-  navigate("/");
-} else {
-  toast.error("Invalid credentials");
-}
+    if (result?.success) {
+      toast.success("Welcome back owner👋");
+      navigate("/");
+    } else {
+      toast.error(result?.message || "Invalid credentials");
+    }
   };  
 
   return (

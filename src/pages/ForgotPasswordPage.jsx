@@ -33,7 +33,12 @@ export default function ForgotPasswordPage() {
       setStep(2);
       setTimer(60); // Reset to 60 seconds
     } catch (err) {
-      toast.error(err.message || "Failed to send OTP");
+      toast.error(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          err.message ||
+          "Failed to send OTP"
+      );
     }
   };
 
@@ -48,7 +53,9 @@ export default function ForgotPasswordPage() {
       toast.success("Password reset successful");
       navigate("/login");
     } catch (err) {
-      toast.error(err.message || "Invalid OTP or Expired");
+      toast.error(
+        err.response?.data?.message || err.message || "Invalid OTP or Expired"
+      );
     }
   };
 

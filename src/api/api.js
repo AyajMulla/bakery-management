@@ -22,4 +22,21 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Clear stale/invalid tokens on 401 responses
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const requestUrl = error.config?.url || "";
+    const isAuthEndpoint =
+      requestUrl.includes("/auth/login") || requestUrl.includes("/otp/");
+
+    if (error.response?.status === 401 && !isAuthEndpoint) {
+      localStorage.removeItem("token");
+      window.dispatchEvent(new Event("auth:unauthorized"));
+    }
+
+    return Promise.reject(error);
+  }
+);
+
 export default api;

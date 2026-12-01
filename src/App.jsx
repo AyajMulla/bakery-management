@@ -12,12 +12,12 @@ import WastagePage from "./pages/WastagePage";
 import LoginPage from "./pages/LoginPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 
-import { AuthProvider } from "./auth/AuthContext";
+import { AuthProvider, useAuth } from "./auth/AuthContext";
 import ProtectedRoute from "./auth/ProtectedRoute";
 
 import "./index.css";
 
-export default function App() {
+function AppContent({ isAuthenticated }) {
   const [products, setProducts] = useState([]);
   const [sales, setSales] = useState([]);
   const [wastage, setWastage] = useState([]);
@@ -30,22 +30,36 @@ export default function App() {
      FETCH PRODUCTS + SALES
   ========================= */
   useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let cancelled = false;
+
     const fetchData = async () => {
       try {
-        const productsRes = await api.get("/products");
-        const salesRes = await api.get("/sales");
-        const wastageRes = await api.get("/wastage");
+        const [productsRes, salesRes, wastageRes] = await Promise.all([
+          api.get("/products"),
+          api.get("/sales"),
+          api.get("/wastage")
+        ]);
 
-        setProducts(productsRes.data);
-        setSales(salesRes.data);
-        setWastage(wastageRes.data);
-      } catch {
-        toast.error("Failed to load data");
+        if (!cancelled) {
+          setProducts(productsRes.data);
+          setSales(salesRes.data);
+          setWastage(wastageRes.data);
+        }
+      } catch (err) {
+        if (!cancelled && err.response?.status !== 401) {
+          toast.error("Failed to load data");
+        }
       }
     };
 
     fetchData();
-  }, []); // ✅ must stay EMPTY
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   /* =========================
      ADD PRODUCT
@@ -153,11 +167,7 @@ export default function App() {
   };
 
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Toaster position="top-right" />
-
-        <Routes>
+    <Routes>
           {/* ================= PUBLIC ================= */}
           <Route path="/login" element={<LoginPage />} />
           <Route
@@ -236,7 +246,26 @@ export default function App() {
             }
           />
 
-        </Routes>
+    </Routes>
+  );
+}
+
+function AppShell() {
+  const { isAuthenticated } = useAuth();
+  return (
+    <AppContent
+      key={isAuthenticated ? "auth" : "guest"}
+      isAuthenticated={isAuthenticated}
+    />
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Toaster position="top-right" />
+        <AppShell />
       </BrowserRouter>
     </AuthProvider>
   );
