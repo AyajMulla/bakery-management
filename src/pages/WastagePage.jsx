@@ -5,13 +5,22 @@ import {
   IndianRupee,
   ClipboardList,
   Calendar,
-  AlertOctagon
+  AlertOctagon,
+  Search
 } from "lucide-react";
+
+const REASONS = [
+  "Expired",
+  "Spoiled/Molded",
+  "Damaged/Dropped",
+  "Other"
+];
 
 export default function WastagePage({
   products = [],
   wastage = [],
-  onLogWastage
+  onLogWastage,
+  onDeleteWastage
 }) {
   const safeProducts = Array.isArray(products) ? products : [];
   const safeWastage = useMemo(
@@ -24,6 +33,8 @@ export default function WastagePage({
     quantity: "",
     reason: ""
   });
+  const [search, setSearch] = useState("");
+  const [reasonFilter, setReasonFilter] = useState("all");
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -38,7 +49,7 @@ export default function WastagePage({
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.productId || !form.quantity || !form.reason) {
-      toast.error("Please fill in all fields");
+      toast.error("Please select product, quantity, and reason");
       return;
     }
 
@@ -51,13 +62,24 @@ export default function WastagePage({
     });
   };
 
+  const filteredWastage = useMemo(() => {
+    return safeWastage.filter((w) => {
+      const matchesName = w.productName
+        ?.toLowerCase()
+        .includes(search.toLowerCase());
+      if (!matchesName) return false;
+      if (reasonFilter !== "all" && w.reason !== reasonFilter) return false;
+      return true;
+    });
+  }, [safeWastage, search, reasonFilter]);
+
   const totalWastageCost = useMemo(() => {
-    return safeWastage.reduce((sum, w) => sum + Number(w.cost || 0), 0);
-  }, [safeWastage]);
+    return filteredWastage.reduce((sum, w) => sum + Number(w.cost || 0), 0);
+  }, [filteredWastage]);
 
   const totalWastedItems = useMemo(() => {
-    return safeWastage.reduce((sum, w) => sum + Number(w.quantity || 0), 0);
-  }, [safeWastage]);
+    return filteredWastage.reduce((sum, w) => sum + Number(w.quantity || 0), 0);
+  }, [filteredWastage]);
 
   return (
     <div className="container">
@@ -66,7 +88,7 @@ export default function WastagePage({
           <span className="page-eyebrow">Loss Control</span>
           <h2 className="page-title">Wastage Management</h2>
           <p className="page-subtitle">
-            Record expired, spoiled, or damaged items and automatically adjust inventory.
+            Record expired or damaged items, or delete an accidental log to restore stock.
           </p>
         </div>
       </header>
@@ -106,13 +128,13 @@ export default function WastagePage({
               <ClipboardList size={18} />
             </span>
           </div>
-          <div className="stat-value">{safeWastage.length}</div>
-          <div className="stat-meta">Logged incidents</div>
+          <div className="stat-value">{filteredWastage.length}</div>
+          <div className="stat-meta">Matching logs</div>
         </div>
       </div>
 
       {/* FORM + LOGS */}
-      <div className="dashboard-split" style={{ gridTemplateColumns: "1fr 1.75fr" }}>
+      <div className="dashboard-split asymmetric">
         <div className="card">
           <div className="section-head">
             <h3 className="section-title">
@@ -155,7 +177,11 @@ export default function WastagePage({
                 min="1"
                 max={selectedProduct?.quantity || undefined}
                 name="quantity"
-                placeholder="Enter quantity"
+                placeholder={
+                  selectedProduct
+                    ? `Max ${selectedProduct.quantity} units`
+                    : "Enter quantity"
+                }
                 value={form.quantity}
                 onChange={handleChange}
                 required
@@ -163,26 +189,26 @@ export default function WastagePage({
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="waste-reason">
-                Reason
-              </label>
-              <select
-                id="waste-reason"
-                name="reason"
-                value={form.reason}
-                onChange={handleChange}
-                required
-              >
-                <option value="">Select Reason</option>
-                <option value="Expired">Expired</option>
-                <option value="Spoiled/Molded">Spoiled / Molded</option>
-                <option value="Damaged/Dropped">Damaged / Dropped</option>
-                <option value="Other">Other</option>
-              </select>
+              <span className="field-label">Reason (Tap to select)</span>
+              <div className="filter-pills">
+                {REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`filter-pill ${form.reason === r ? "active" : ""}`}
+                    onClick={() => setForm((prev) => ({ ...prev, reason: r }))}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {previewCost > 0 && (
-              <div className="status-pill pill-danger" style={{ justifyContent: "center", padding: "8px 12px" }}>
+              <div
+                className="status-pill pill-danger"
+                style={{ justifyContent: "center", padding: "8px 12px" }}
+              >
                 Estimated write-off: ₹{previewCost.toLocaleString("en-IN")}
               </div>
             )}
@@ -199,8 +225,47 @@ export default function WastagePage({
             <div className="table-header-title">
               <ClipboardList size={19} color="var(--primary)" />
               <h3>Wastage History</h3>
+              <span className="badge-count">{filteredWastage.length}</span>
             </div>
-            <span className="badge-count">{safeWastage.length} Logs</span>
+
+            <div className="search-container" style={{ maxWidth: "280px" }}>
+              <Search size={16} className="search-icon" />
+              <input
+                type="text"
+                className="search-input"
+                placeholder="Filter by product..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div
+            style={{
+              padding: "12px 20px",
+              borderBottom: "1px solid var(--border-light)",
+              background: "#fcfaf6"
+            }}
+          >
+            <div className="filter-pills">
+              <button
+                type="button"
+                className={`filter-pill ${reasonFilter === "all" ? "active" : ""}`}
+                onClick={() => setReasonFilter("all")}
+              >
+                All Reasons
+              </button>
+              {REASONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  className={`filter-pill ${reasonFilter === r ? "active" : ""}`}
+                  onClick={() => setReasonFilter(r)}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="table-wrapper">
@@ -212,24 +277,25 @@ export default function WastagePage({
                   <th>Quantity</th>
                   <th>Write-off Cost</th>
                   <th>Reason</th>
+                  <th style={{ textAlign: "right" }}>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {safeWastage.length === 0 ? (
+                {filteredWastage.length === 0 ? (
                   <tr>
                     <td
-                      colSpan="5"
+                      colSpan="6"
                       style={{
                         textAlign: "center",
                         padding: "48px 24px",
                         color: "var(--text-light)"
                       }}
                     >
-                      No wastage logs recorded yet.
+                      No wastage logs match this filter.
                     </td>
                   </tr>
                 ) : (
-                  safeWastage.map((w) => (
+                  filteredWastage.map((w) => (
                     <tr key={w._id}>
                       <td data-label="Date" style={{ color: "var(--text-light)" }}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
@@ -250,7 +316,7 @@ export default function WastagePage({
                         {w.quantity} units
                       </td>
                       <td
-                        data-label="Cost"
+                        data-label="Write-off Cost"
                         className="tabular"
                         style={{ fontWeight: 800, color: "var(--danger)" }}
                       >
@@ -258,6 +324,17 @@ export default function WastagePage({
                       </td>
                       <td data-label="Reason">
                         <span className="status-pill pill-danger">{w.reason}</span>
+                      </td>
+                      <td data-label="Action" style={{ textAlign: "right" }}>
+                        <button
+                          type="button"
+                          className="manage-btn danger-soft"
+                          onClick={() => onDeleteWastage(w._id)}
+                          title="Delete wastage record & restore stock"
+                          aria-label={`Delete wastage log for ${w.productName}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
                       </td>
                     </tr>
                   ))

@@ -97,6 +97,7 @@ body {
 .main-area {
   flex: 1;
   min-width: 0;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -884,6 +885,28 @@ button.danger {
   align-items: start;
 }
 
+.dashboard-split.asymmetric {
+  grid-template-columns: 1fr 1.6fr;
+}
+
+.date-range-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.date-input-wrap {
+  position: relative;
+  flex: 1 1 145px;
+  min-width: 0;
+}
+
+.date-input-wrap input {
+  width: 100%;
+  padding-left: 32px;
+}
+
 .section-head {
   display: flex;
   justify-content: space-between;
@@ -1056,6 +1079,11 @@ button.danger {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 /* ==========================================================================
    CHARTS & CATEGORY BARS
    ========================================================================== */
@@ -1190,7 +1218,7 @@ button.danger {
 
 .product-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 16px;
   align-items: start;
 }
@@ -1328,7 +1356,8 @@ button.danger {
    RESPONSIVE DESIGN & MOBILE BOTTOM NAVIGATION
    ========================================================================== */
 @media (max-width: 960px) {
-  .dashboard-split {
+  .dashboard-split,
+  .dashboard-split.asymmetric {
     grid-template-columns: 1fr;
   }
 
@@ -1447,9 +1476,73 @@ button.danger {
   }
 }
 
+@media (max-width: 640px) {
+  .product-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .products-hero {
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+
+  .products-hero-stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .page-actions > a,
+  .page-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .page-actions > a > button {
+    width: 100%;
+  }
+
+  .search-container {
+    min-width: 100%;
+    max-width: none !important;
+  }
+
+  .chart-bar {
+    width: 10px;
+  }
+}
+
 @media (max-width: 440px) {
   .dashboard, .kpi-grid {
     grid-template-columns: 1fr;
+  }
+
+  .product-card-sell-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sell-stepper {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .sell-qty-input {
+    flex: 1;
+  }
+
+  .mobile-bottom-nav {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    padding: 4px;
+  }
+
+  .mobile-bottom-nav a {
+    font-size: 0.64rem;
+    padding: 6px 2px;
   }
 
   .login-card {

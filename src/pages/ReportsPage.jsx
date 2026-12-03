@@ -5,7 +5,8 @@ export default function ReportsPage({
   fromDate,
   toDate,
   setFromDate,
-  setToDate
+  setToDate,
+  onDeleteSale
 }) {
   return (
     <Report
@@ -14,6 +15,7 @@ export default function ReportsPage({
       toDate={toDate}
       setFromDate={setFromDate}
       setToDate={setToDate}
+      onDeleteSale={onDeleteSale}
     />
   );
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import toast from "react-hot-toast";
 import {
   Calendar,
   Search,
@@ -8,7 +9,9 @@ import {
   FileText,
   Package,
   TrendingUp,
-  RotateCcw
+  RotateCcw,
+  Download,
+  Trash2
 } from "lucide-react";
 
 const PAGE_SIZE = 10;
@@ -25,7 +28,8 @@ export default function Report({
   fromDate,
   toDate,
   setFromDate,
-  setToDate
+  setToDate,
+  onDeleteSale
 }) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -92,6 +96,32 @@ export default function Report({
     setPage(1);
   };
 
+  const handleExportSalesCSV = () => {
+    if (filteredSales.length === 0) {
+      toast.error("No sales records to export");
+      return;
+    }
+
+    const headers = ["Date", "Product", "Quantity", "Revenue (INR)", "Profit (INR)"];
+    const rows = filteredSales.map((s) => [
+      new Date(s.date).toISOString().split("T")[0],
+      `"${String(s.productName || "").replace(/"/g, '""')}"`,
+      s.quantity || 0,
+      s.total || 0,
+      s.profit || 0
+    ]);
+
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `taj-bakery-sales-${new Date().toISOString().split("T")[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success("Sales report exported to CSV");
+  };
+
   return (
     <div className="container">
       <header className="page-header">
@@ -103,37 +133,49 @@ export default function Report({
           </p>
         </div>
 
-        <div className="filter-pills">
-          <button
-            type="button"
-            className="filter-pill"
-            onClick={() => applyPreset(0)}
-          >
-            Today
-          </button>
-          <button
-            type="button"
-            className="filter-pill"
-            onClick={() => applyPreset(6)}
-          >
-            Last 7 Days
-          </button>
-          <button
-            type="button"
-            className="filter-pill"
-            onClick={() => applyPreset(29)}
-          >
-            Last 30 Days
-          </button>
-          {(fromDate || toDate) && (
+        <div className="page-actions">
+          <div className="filter-pills">
             <button
               type="button"
-              className="filter-pill active"
-              onClick={() => applyPreset(null)}
+              className="filter-pill"
+              onClick={() => applyPreset(0)}
             >
-              <RotateCcw size={13} /> Clear Dates
+              Today
             </button>
-          )}
+            <button
+              type="button"
+              className="filter-pill"
+              onClick={() => applyPreset(6)}
+            >
+              Last 7 Days
+            </button>
+            <button
+              type="button"
+              className="filter-pill"
+              onClick={() => applyPreset(29)}
+            >
+              Last 30 Days
+            </button>
+            {(fromDate || toDate) && (
+              <button
+                type="button"
+                className="filter-pill active"
+                onClick={() => applyPreset(null)}
+              >
+                <RotateCcw size={13} /> Clear Dates
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            className="secondary"
+            onClick={handleExportSalesCSV}
+            style={{ height: "38px", padding: "0 14px", fontSize: "0.84rem" }}
+          >
+            <Download size={15} />
+            <span>Export CSV</span>
+          </button>
         </div>
       </header>
 
@@ -212,15 +254,8 @@ export default function Report({
             />
           </div>
 
-          <div
-            style={{
-              display: "flex",
-              gap: "10px",
-              flexWrap: "wrap",
-              alignItems: "center"
-            }}
-          >
-            <div style={{ position: "relative" }}>
+          <div className="date-range-row">
+            <div className="date-input-wrap">
               <Calendar
                 size={14}
                 style={{
@@ -235,7 +270,6 @@ export default function Report({
               <input
                 type="date"
                 className="table-input"
-                style={{ paddingLeft: "32px", width: "160px" }}
                 value={fromDate}
                 aria-label="From date"
                 onChange={(e) => {
@@ -247,7 +281,7 @@ export default function Report({
 
             <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>to</span>
 
-            <div style={{ position: "relative" }}>
+            <div className="date-input-wrap">
               <Calendar
                 size={14}
                 style={{
@@ -262,7 +296,6 @@ export default function Report({
               <input
                 type="date"
                 className="table-input"
-                style={{ paddingLeft: "32px", width: "160px" }}
                 value={toDate}
                 aria-label="To date"
                 onChange={(e) => {
@@ -282,14 +315,15 @@ export default function Report({
                 <th>Product</th>
                 <th>Quantity</th>
                 <th>Revenue</th>
-                <th style={{ textAlign: "right" }}>Profit / Loss</th>
+                <th>Profit / Loss</th>
+                {onDeleteSale && <th style={{ textAlign: "right" }}>Action</th>}
               </tr>
             </thead>
             <tbody>
               {filteredSales.length === 0 ? (
                 <tr>
                   <td
-                    colSpan="5"
+                    colSpan={onDeleteSale ? 6 : 5}
                     style={{
                       textAlign: "center",
                       padding: "48px 24px",
@@ -321,7 +355,7 @@ export default function Report({
                     <td data-label="Revenue" className="tabular" style={{ fontWeight: 700 }}>
                       ₹{Number(s.total || 0).toLocaleString("en-IN")}
                     </td>
-                    <td data-label="Profit / Loss" className="tabular" style={{ textAlign: "right" }}>
+                    <td data-label="Profit / Loss" className="tabular">
                       <span
                         className={`status-pill ${
                           Number(s.profit) >= 0 ? "pill-success" : "pill-danger"
@@ -331,6 +365,19 @@ export default function Report({
                         {Number(s.profit || 0).toLocaleString("en-IN")}
                       </span>
                     </td>
+                    {onDeleteSale && (
+                      <td data-label="Action" style={{ textAlign: "right" }}>
+                        <button
+                          type="button"
+                          className="manage-btn danger-soft"
+                          onClick={() => onDeleteSale(s._id)}
+                          title="Reverse accidental sale & restore stock"
+                          aria-label={`Reverse sale of ${s.productName}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}

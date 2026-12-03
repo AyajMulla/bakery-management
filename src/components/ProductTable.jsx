@@ -12,7 +12,8 @@ import {
   ChevronUp,
   ChevronsUpDown,
   PlusCircle,
-  ArrowUpDown
+  ArrowUpDown,
+  ShoppingCart
 } from "lucide-react";
 import SellProduct from "./SellProduct";
 
@@ -42,6 +43,8 @@ function formatINR(amount) {
 export default function ProductTable({
   products = [],
   sales = [],
+  cartQtyById = {},
+  onAddToBill,
   onSell,
   onUpdate,
   onDelete
@@ -368,9 +371,25 @@ export default function ProductTable({
 
                 {/* QUICK SELL BAR (ALWAYS ACCESSIBLE) */}
                 <div className="product-card-sell-row">
-                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>
-                    {p.soldQty || 0} sold · {isExpanded ? "Details open" : "Tap header for details"}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 600 }}>
+                      {p.soldQty || 0} sold
+                    </span>
+                    {onAddToBill && !isOutOfStock && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => onAddToBill(p)}
+                        style={{ height: "34px", padding: "0 10px", fontSize: "0.78rem", borderRadius: "9px" }}
+                        title="Add to multi-item customer bill"
+                      >
+                        <ShoppingCart size={13} />
+                        <span>
+                          {cartQtyById[p._id] ? `+ Bill (${cartQtyById[p._id]})` : "+ Bill"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
                   <SellProduct product={p} onSell={onSell} />
                 </div>
 

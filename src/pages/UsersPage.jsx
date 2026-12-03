@@ -162,7 +162,7 @@ export default function UsersPage() {
             </div>
           </div>
 
-          <div className="dashboard-split" style={{ gridTemplateColumns: "1fr 1.45fr" }}>
+          <div className="dashboard-split asymmetric">
             {/* ADD NEW USER FORM */}
             <div className="card">
               <div className="section-head">

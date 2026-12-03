@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import toast, { Toaster } from "react-hot-toast";
 import api from "./api/api";
@@ -22,6 +22,8 @@ function AppContent({ isAuthenticated }) {
   const [products, setProducts] = useState([]);
   const [sales, setSales] = useState([]);
   const [wastage, setWastage] = useState([]);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastSale, setLastSale] = useState(null);
 
   // ✅ DATE FILTER STATE (THIS WAS MISSING)
   const [fromDate, setFromDate] = useState("");
@@ -30,37 +32,41 @@ function AppContent({ isAuthenticated }) {
   /* =========================
      FETCH PRODUCTS + SALES
   ========================= */
+  const loadAllData = useCallback(async ({ showSuccessToast = false } = {}) => {
+    try {
+      const [productsRes, salesRes, wastageRes] = await Promise.all([
+        api.get("/products"),
+        api.get("/sales"),
+        api.get("/wastage")
+      ]);
+
+      setProducts(productsRes.data);
+      setSales(salesRes.data);
+      setWastage(wastageRes.data);
+      if (showSuccessToast) {
+        toast.success("Data synced");
+      }
+    } catch (err) {
+      if (err.response?.status !== 401) {
+        toast.error("Failed to load data");
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (!isAuthenticated) return;
+    loadAllData();
+  }, [isAuthenticated, loadAllData]);
 
-    let cancelled = false;
-
-    const fetchData = async () => {
-      try {
-        const [productsRes, salesRes, wastageRes] = await Promise.all([
-          api.get("/products"),
-          api.get("/sales"),
-          api.get("/wastage")
-        ]);
-
-        if (!cancelled) {
-          setProducts(productsRes.data);
-          setSales(salesRes.data);
-          setWastage(wastageRes.data);
-        }
-      } catch (err) {
-        if (!cancelled && err.response?.status !== 401) {
-          toast.error("Failed to load data");
-        }
-      }
-    };
-
-    fetchData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated]);
+  const handleRefreshData = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await loadAllData({ showSuccessToast: true });
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   /* =========================
      ADD PRODUCT
@@ -94,10 +100,68 @@ function AppContent({ isAuthenticated }) {
 
       // append new sale
       setSales((prev) => [...prev, res.data.sale]);
+      setLastSale(res.data.sale);
 
       toast.success("Product sold");
     } catch {
       toast.error("Sell failed");
+    }
+  };
+
+  /* =========================
+     MULTI-ITEM BILL CHECKOUT
+  ========================= */
+  const handleCheckoutBill = async (items) => {
+    try {
+      const res = await api.post("/sales/checkout", { items });
+
+      const updatedMap = new Map(
+        (res.data.products || []).map((p) => [p._id, p])
+      );
+
+      setProducts((prev) =>
+        prev.map((p) => updatedMap.get(p._id) || p)
+      );
+
+      if (Array.isArray(res.data.sales) && res.data.sales.length > 0) {
+        setSales((prev) => [...prev, ...res.data.sales]);
+        setLastSale(res.data.sales[res.data.sales.length - 1]);
+      }
+
+      toast.success(
+        `Bill completed (₹${Number(res.data.billTotal || 0).toLocaleString("en-IN")})`
+      );
+      return res.data;
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Checkout failed");
+      return null;
+    }
+  };
+
+  /* =========================
+     REVERSE / DELETE SALE
+  ========================= */
+  const handleDeleteSale = async (id) => {
+    if (!window.confirm("Reverse this sale and restore stock?")) return;
+
+    try {
+      const res = await api.delete(`/sales/${id}`);
+      setSales((prev) => prev.filter((s) => s._id !== id));
+      if (res.data?.product) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p._id === res.data.product._id ? res.data.product : p
+          )
+        );
+      }
+      setLastSale((prev) => (prev?._id === id ? null : prev));
+      toast.success(
+        res.data?.product
+          ? "Sale reversed and stock restored"
+          : "Sale record deleted"
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to reverse sale");
     }
   };
 
@@ -167,6 +231,32 @@ function AppContent({ isAuthenticated }) {
     }
   };
 
+  /* =========================
+     DELETE WASTAGE RECORD
+  ========================= */
+  const handleDeleteWastage = async (id) => {
+    if (!window.confirm("Delete this wastage record and restore stock?")) return;
+
+    try {
+      const res = await api.delete(`/wastage/${id}`);
+      setWastage((prev) => prev.filter((w) => w._id !== id));
+      if (res.data?.product) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p._id === res.data.product._id ? res.data.product : p
+          )
+        );
+      }
+      toast.success(
+        res.data?.product
+          ? "Wastage deleted and stock restored"
+          : "Wastage record deleted"
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete wastage record");
+    }
+  };
+
   return (
     <Routes>
           {/* ================= PUBLIC ================= */}
@@ -181,12 +271,15 @@ function AppContent({ isAuthenticated }) {
             path="/products"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales}>
+                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <ProductsPage
                     products={products}
                     sales={sales}
+                    lastSale={lastSale}
                     onAdd={handleAddProduct}
                     onSell={handleSellProduct}
+                    onCheckout={handleCheckoutBill}
+                    onDeleteSale={handleDeleteSale}
                     onUpdate={handleUpdateProduct}
                     onDelete={handleDeleteProduct}
                   />
@@ -200,7 +293,7 @@ function AppContent({ isAuthenticated }) {
             path="/"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales}>
+                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <DashboardPage
                     products={products}
                     sales={sales}
@@ -216,13 +309,14 @@ function AppContent({ isAuthenticated }) {
             path="/reports"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales}>
+                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <ReportsPage
                     sales={sales}
                     fromDate={fromDate}
                     toDate={toDate}
                     setFromDate={setFromDate}
                     setToDate={setToDate}
+                    onDeleteSale={handleDeleteSale}
                   />
                 </Navbar>
               </ProtectedRoute>
@@ -233,11 +327,12 @@ function AppContent({ isAuthenticated }) {
             path="/wastage"
             element={
                <ProtectedRoute>
-                 <Navbar products={products} sales={sales}>
+                 <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                    <WastagePage
                      products={products}
                      wastage={wastage}
                      onLogWastage={handleLogWastage}
+                     onDeleteWastage={handleDeleteWastage}
                    />
                  </Navbar>
                </ProtectedRoute>
@@ -248,7 +343,7 @@ function AppContent({ isAuthenticated }) {
             path="/users"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales}>
+                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <UsersPage />
                 </Navbar>
               </ProtectedRoute>

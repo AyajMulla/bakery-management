@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { NavLink, Link, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -9,7 +10,9 @@ import {
   Calendar,
   AlertTriangle,
   IndianRupee,
-  Users
+  Users,
+  RefreshCw,
+  Smartphone
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import toast from "react-hot-toast";
@@ -27,9 +30,42 @@ const ANALYTICS_LINKS = [
 
 const ALL_MOBILE_LINKS = [...OPERATIONS_LINKS, ...ANALYTICS_LINKS];
 
-export default function Navbar({ products = [], sales = [], children }) {
+export default function Navbar({
+  products = [],
+  sales = [],
+  onRefresh,
+  isRefreshing = false,
+  children
+}) {
   const navigate = useNavigate();
   const { logout, user } = useAuth();
+  const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+
+    const handleInstalled = () => {
+      setInstallPrompt(null);
+      toast.success("Taj Bakery app installed!");
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("appinstalled", handleInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  };
 
   const safeProducts = Array.isArray(products) ? products : [];
   const safeSales = Array.isArray(sales) ? sales : [];
@@ -173,6 +209,37 @@ export default function Navbar({ products = [], sales = [], children }) {
                   <span>{lowStockCount} Low Stock</span>
                 </span>
               </Link>
+            )}
+
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                className="secondary"
+                style={{ height: "38px", padding: "0 12px", fontSize: "0.82rem" }}
+                title="Install mobile app"
+              >
+                <Smartphone size={15} />
+                <span>Install</span>
+              </button>
+            )}
+
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                className="ghost icon-btn"
+                title="Refresh store data"
+                aria-label="Refresh store data"
+              >
+                <RefreshCw
+                  size={16}
+                  style={{
+                    animation: isRefreshing ? "spin 0.9s linear infinite" : "none"
+                  }}
+                />
+              </button>
             )}
 
             <button
