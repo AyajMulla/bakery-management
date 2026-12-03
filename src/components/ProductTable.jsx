@@ -1,17 +1,43 @@
-import { useState } from "react";
-import toast from "react-hot-toast";
-import { 
-  Edit3, 
-  Trash2, 
-  Save, 
-  XCircle, 
-  TrendingUp, 
-  TrendingDown, 
-  Package, 
-  Layers,
-  Search
+import { useMemo, useState } from "react";
+import {
+  Edit3,
+  Trash2,
+  Save,
+  XCircle,
+  TrendingUp,
+  TrendingDown,
+  Package,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUpDown,
+  PlusCircle,
+  ArrowUpDown
 } from "lucide-react";
 import SellProduct from "./SellProduct";
+
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "Bakery", label: "Bakery" },
+  { id: "Cold Drink", label: "Cold Drinks" },
+  { id: "low", label: "Low Stock" },
+  { id: "expiring", label: "Expiring Soon" }
+];
+
+function getDaysUntilExpiry(expiryDate) {
+  if (!expiryDate) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const exp = new Date(expiryDate);
+  exp.setHours(0, 0, 0, 0);
+  return Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function formatINR(amount) {
+  return `₹${Number(amount || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: 2
+  })}`;
+}
 
 export default function ProductTable({
   products = [],
@@ -20,31 +46,112 @@ export default function ProductTable({
   onUpdate,
   onDelete
 }) {
-  // ✅ SAFETY FIX (DO NOT REMOVE)
-  const safeProducts = Array.isArray(products) ? products : [];
-  const safeSales = Array.isArray(sales) ? sales : [];
-
   const [editId, setEditId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
+  const [activeFilter, setActiveFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("newest");
+  const [expandedIds, setExpandedIds] = useState({});
 
   const getExpiryStatus = (expiryDate) => {
-    if (!expiryDate) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const exp = new Date(expiryDate);
-    exp.setHours(0, 0, 0, 0);
+    const diffDays = getDaysUntilExpiry(expiryDate);
+    if (diffDays === null) return null;
+    if (diffDays < 0) return { label: "Expired", pillClass: "pill-danger", urgent: true };
+    if (diffDays === 0) return { label: "Expires today", pillClass: "pill-warning", urgent: true };
+    if (diffDays <= 3) return { label: `Exp in ${diffDays}d`, pillClass: "pill-warning", urgent: true };
+    return {
+      label: new Date(expiryDate).toLocaleDateString("en-IN", { dateStyle: "medium" }),
+      pillClass: "pill-neutral",
+      urgent: false
+    };
+  };
 
-    const diffTime = exp.getTime() - today.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const metricsById = useMemo(() => {
+    const safeSales = Array.isArray(sales) ? sales : [];
+    const map = new Map();
+    for (const s of safeSales) {
+      const key = String(s.productId);
+      const curr = map.get(key) || { revenue: 0, profit: 0 };
+      curr.revenue += Number(s.total || 0);
+      curr.profit += Number(s.profit || 0);
+      map.set(key, curr);
+    }
+    return map;
+  }, [sales]);
 
-    if (diffDays < 0) return { label: "Expired ⚠️", class: "exp-expired" };
-    if (diffDays === 0) return { label: "Expires Today ⏰", class: "exp-warning" };
-    if (diffDays <= 3) return { label: `Expires in ${diffDays}d ⏰`, class: "exp-warning" };
-    return { label: `Exp: ${exp.toLocaleDateString()}`, class: "exp-normal" };
+  const filteredProducts = useMemo(() => {
+    const safeProducts = Array.isArray(products) ? products : [];
+
+    const filtered = safeProducts.filter((p) => {
+      const matchesSearch = p.name
+        ?.toLowerCase()
+        .includes(searchTerm.toLowerCase());
+      if (!matchesSearch) return false;
+
+      if (activeFilter === "Bakery") return p.category === "Bakery";
+      if (activeFilter === "Cold Drink") return p.category === "Cold Drink";
+      if (activeFilter === "low") return (Number(p.quantity) || 0) <= 5;
+      if (activeFilter === "expiring") {
+        const days = getDaysUntilExpiry(p.expiryDate);
+        return days !== null && days <= 3;
+      }
+      return true;
+    });
+
+    const sorted = [...filtered];
+    if (sortBy === "name") {
+      sorted.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    } else if (sortBy === "stock-low") {
+      sorted.sort((a, b) => (Number(a.quantity) || 0) - (Number(b.quantity) || 0));
+    } else if (sortBy === "revenue-high") {
+      sorted.sort((a, b) => {
+        const revA = metricsById.get(String(a._id))?.revenue || 0;
+        const revB = metricsById.get(String(b._id))?.revenue || 0;
+        return revB - revA;
+      });
+    } else if (sortBy === "expiry") {
+      sorted.sort((a, b) => {
+        const dA = getDaysUntilExpiry(a.expiryDate);
+        const dB = getDaysUntilExpiry(b.expiryDate);
+        if (dA === null && dB === null) return 0;
+        if (dA === null) return 1;
+        if (dB === null) return -1;
+        return dA - dB;
+      });
+    }
+
+    return sorted;
+  }, [products, searchTerm, activeFilter, sortBy, metricsById]);
+
+  const allExpanded =
+    filteredProducts.length > 0 &&
+    filteredProducts.every((p) => !!expandedIds[p._id]);
+
+  const toggleExpand = (id) => {
+    setExpandedIds((prev) => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+    if (editId === id) {
+      setEditId(null);
+    }
+  };
+
+  const toggleExpandAll = () => {
+    if (allExpanded) {
+      setExpandedIds({});
+      setEditId(null);
+    } else {
+      const next = {};
+      filteredProducts.forEach((p) => {
+        next[p._id] = true;
+      });
+      setExpandedIds(next);
+    }
   };
 
   const startEdit = (product) => {
+    setExpandedIds((prev) => ({ ...prev, [product._id]: true }));
     setEditId(product._id);
     setEditForm({ ...product });
   };
@@ -58,17 +165,19 @@ export default function ProductTable({
       sellingPrice: Number(editForm.sellingPrice),
       expiryDate: editForm.expiryDate || undefined
     });
-    toast.success("Product updated successfully!");
     setEditId(null);
   };
 
-  const filteredProducts = safeProducts.filter(p => 
-    p.name.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const handleQuickRestock = (product, amount) => {
+    onUpdate({
+      ...product,
+      quantity: (Number(product.quantity) || 0) + amount
+    });
+  };
 
   const formatCapacity = (product) => {
     const capacity = Number(product.capacity);
-    if (!capacity) return "";
+    if (!capacity) return "—";
     if (product.category === "Bakery") {
       return capacity >= 1000 ? `${capacity / 1000} kg` : `${capacity} g`;
     }
@@ -78,420 +187,378 @@ export default function ProductTable({
     return capacity;
   };
 
-  const getProductMetrics = (productId) => {
-    const productSales = safeSales.filter(
-      (s) => String(s.productId) === String(productId)
-    );
-    const revenue = productSales.reduce(
-      (sum, s) => sum + Number(s.total || 0),
-      0
-    );
-    const profit = productSales.reduce(
-      (sum, s) => sum + Number(s.profit || 0),
-      0
-    );
-    return { revenue, profit };
-  };
-
   return (
-    <div className="card" style={{ padding: "0", overflow: "hidden" }}>
-      {/* TABLE HEADER WITH SEARCH */}
-      <div className="table-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <Layers size={22} color="var(--primary)" />
-          <h3 style={{ margin: 0 }}>Inventory Management</h3>
+    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+      {/* TOOLBAR CARD */}
+      <div className="card" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <div className="search-container" style={{ maxWidth: "400px" }}>
+            <Search size={16} className="search-icon" />
+            <input
+              type="text"
+              placeholder="Search product by name..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="search-input"
+            />
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            <div style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
+              <ArrowUpDown
+                size={14}
+                style={{
+                  position: "absolute",
+                  left: "12px",
+                  color: "var(--text-muted)",
+                  pointerEvents: "none"
+                }}
+              />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                aria-label="Sort products"
+                style={{
+                  height: "40px",
+                  paddingLeft: "34px",
+                  paddingRight: "14px",
+                  fontSize: "0.86rem",
+                  fontWeight: 600,
+                  width: "auto",
+                  minWidth: "168px",
+                  background: "var(--bg)"
+                }}
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="name">Sort: Name (A–Z)</option>
+                <option value="stock-low">Sort: Lowest Stock</option>
+                <option value="revenue-high">Sort: Top Revenue</option>
+                <option value="expiry">Sort: Soonest Expiry</option>
+              </select>
+            </div>
+
+            {filteredProducts.length > 0 && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={toggleExpandAll}
+                style={{ height: "40px", padding: "0 14px", fontSize: "0.85rem" }}
+              >
+                <ChevronsUpDown size={15} />
+                <span>{allExpanded ? "Collapse All" : "Expand All"}</span>
+              </button>
+            )}
+          </div>
         </div>
-        
-        <div className="search-container">
-          <Search size={18} className="search-icon" />
-          <input 
-            type="text" 
-            placeholder="Search product..." 
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="search-input"
-          />
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <div className="filter-pills">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`filter-pill ${activeFilter === f.id ? "active" : ""}`}
+                onClick={() => setActiveFilter(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <span className="badge-count">
+            {filteredProducts.length} product{filteredProducts.length === 1 ? "" : "s"}
+          </span>
         </div>
-        
-        <span className="badge-count">{safeProducts.length} Products</span>
       </div>
 
+      {/* PRODUCT GRID */}
       {filteredProducts.length === 0 ? (
-        <div style={{ padding: "60px", textAlign: "center", color: "var(--text-light)" }}>
-          <Package size={48} style={{ opacity: 0.2, marginBottom: '10px' }} />
-          <p>
-            {searchTerm
-              ? "No products match your search."
-              : "No products available in the inventory."}
+        <div className="card" style={{ padding: "56px 24px", textAlign: "center" }}>
+          <Package
+            size={44}
+            color="var(--text-muted)"
+            style={{ opacity: 0.35, marginBottom: "10px" }}
+          />
+          <p style={{ fontWeight: 700, color: "var(--primary-dark)" }}>
+            {searchTerm || activeFilter !== "all"
+              ? "No products match this filter"
+              : "No products in your inventory yet"}
+          </p>
+          <p style={{ fontSize: "0.86rem", marginTop: "4px" }}>
+            {searchTerm || activeFilter !== "all"
+              ? "Try clearing your search or choosing All."
+              : "Click Add Product above to add your first item."}
           </p>
         </div>
       ) : (
-        <div className="table-wrapper">
-          <table className="inventory-table">
-            <thead>
-              <tr>
-                <th>Product Info</th>
-                <th>Capacity</th>
-                <th>Stock & Sales</th>
-                <th>Financials (₹)</th>
-                <th>Analytics</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredProducts.map((p) => {
-                const { revenue, profit } = getProductMetrics(p._id);
-                const isEditing = editId === p._id;
-                const isLowStock = p.quantity <= 5;
+        <div className="product-grid">
+          {filteredProducts.map((p) => {
+            const { revenue, profit } = metricsById.get(String(p._id)) || {
+              revenue: 0,
+              profit: 0
+            };
+            const isExpanded = !!expandedIds[p._id];
+            const isEditing = editId === p._id;
+            const qty = Number(p.quantity) || 0;
+            const isOutOfStock = qty <= 0;
+            const isLowStock = qty > 0 && qty <= 5;
+            const expiryStatus = getExpiryStatus(p.expiryDate);
+            const buyPrice = Number(p.buyingPrice) || 0;
+            const sellPrice = Number(p.sellingPrice) || 0;
+            const unitProfit = sellPrice - buyPrice;
+            const marginPct = buyPrice > 0 ? Math.round((unitProfit / buyPrice) * 100) : 0;
 
-                return (
-                  <tr key={p._id} className={isEditing ? "editing-row" : ""}>
-                    <td data-label="Product Info">
-                      {isEditing ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            return (
+              <article
+                key={p._id}
+                className={`product-grid-card ${
+                  isOutOfStock ? "is-out" : isLowStock ? "is-low" : ""
+                } ${isExpanded ? "is-expanded" : ""}`}
+              >
+                {/* COLLAPSED SUMMARY HEADER (CLICK TO EXPAND/COLLAPSE) */}
+                <button
+                  type="button"
+                  className="product-card-trigger"
+                  onClick={() => toggleExpand(p._id)}
+                  aria-expanded={isExpanded}
+                >
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <div style={{ fontWeight: 800, fontSize: "1.04rem", color: "var(--primary-dark)" }}>
+                      {p.name}
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                      <span className="status-pill pill-accent">{p.category}</span>
+                      <span className="status-pill pill-neutral">{formatCapacity(p)}</span>
+                      {expiryStatus?.urgent && (
+                        <span className={`status-pill ${expiryStatus.pillClass}`}>
+                          {expiryStatus.label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <span className="product-expand-chevron" aria-hidden="true">
+                    {isExpanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                  </span>
+                </button>
+
+                {/* COMPACT PRICE + STOCK ROW (ALWAYS VISIBLE) */}
+                <div className="product-card-compact-row">
+                  <div>
+                    <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase" }}>
+                      Selling Price
+                    </div>
+                    <div className="tabular" style={{ fontFamily: "var(--font-heading)", fontSize: "1.3rem", fontWeight: 800, color: "var(--primary-dark)" }}>
+                      {formatINR(sellPrice)}
+                    </div>
+                  </div>
+
+                  <span
+                    className={`status-pill ${
+                      isOutOfStock
+                        ? "pill-danger"
+                        : isLowStock
+                        ? "pill-warning"
+                        : "pill-success"
+                    }`}
+                  >
+                    {isOutOfStock ? "Out of stock" : `${qty} in stock`}
+                  </span>
+                </div>
+
+                {/* QUICK SELL BAR (ALWAYS ACCESSIBLE) */}
+                <div className="product-card-sell-row">
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", fontWeight: 600 }}>
+                    {p.soldQty || 0} sold · {isExpanded ? "Details open" : "Tap header for details"}
+                  </span>
+                  <SellProduct product={p} onSell={onSell} />
+                </div>
+
+                {/* EXPANDABLE DETAILS & ACTIONS */}
+                {isExpanded && (
+                  <div className="product-card-details">
+                    {isEditing ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        <div className="field">
+                          <label className="field-label">Product Name</label>
                           <input
                             className="table-input"
                             value={editForm.name}
                             onChange={(e) =>
                               setEditForm({ ...editForm, name: e.target.value })
                             }
-                            placeholder="Name"
                           />
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                          <div className="field">
+                            <label className="field-label">Capacity</label>
+                            <input
+                              type="number"
+                              className="table-input"
+                              value={editForm.capacity}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, capacity: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="field">
+                            <label className="field-label">Stock Qty</label>
+                            <input
+                              type="number"
+                              className="table-input"
+                              value={editForm.quantity}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, quantity: e.target.value })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                          <div className="field">
+                            <label className="field-label">Buy Price (₹)</label>
+                            <input
+                              type="number"
+                              className="table-input"
+                              value={editForm.buyingPrice}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, buyingPrice: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="field">
+                            <label className="field-label">Sell Price (₹)</label>
+                            <input
+                              type="number"
+                              className="table-input"
+                              value={editForm.sellingPrice}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, sellingPrice: e.target.value })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="field">
+                          <label className="field-label">Expiry Date</label>
                           <input
                             type="date"
-                            className="table-input sm"
+                            className="table-input"
                             value={editForm.expiryDate ? editForm.expiryDate.split("T")[0] : ""}
                             onChange={(e) =>
                               setEditForm({ ...editForm, expiryDate: e.target.value })
                             }
-                            title="Expiry Date"
                           />
                         </div>
-                      ) : (
-                        <div>
-                          <div className="product-name-cell">{p.name}</div>
-                          <div className="category-tag">{p.category}</div>
-                          {p.expiryDate && (() => {
-                            const status = getExpiryStatus(p.expiryDate);
-                            return status ? (
-                              <div className={`expiry-subtext ${status.class}`}>
-                                {status.label}
-                              </div>
-                            ) : null;
-                          })()}
-                        </div>
-                      )}
-                    </td>
 
-                    <td data-label="Capacity">
-                      {isEditing ? (
-                        <input
-                          type="number"
-                          className="table-input"
-                          value={editForm.capacity}
-                          onChange={(e) =>
-                            setEditForm({ ...editForm, capacity: e.target.value })
-                          }
-                        />
-                      ) : (
-                        formatCapacity(p)
-                      )}
-                    </td>
-
-                    <td data-label="Stock & Sales">
-                      {isEditing ? (
-                        <input
-                          type="number"
-                          className="table-input"
-                          value={editForm.quantity}
-                          onChange={(e) =>
-                            setEditForm({ ...editForm, quantity: e.target.value })
-                          }
-                        />
-                      ) : (
-                        <div>
-                          <span
-                            className={
-                              isLowStock ? "stock-critical" : "stock-healthy"
-                            }
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "4px" }}>
+                          <button
+                            type="button"
+                            className="ghost"
+                            onClick={() => setEditId(null)}
+                            style={{ padding: "8px 12px", fontSize: "0.84rem" }}
                           >
-                            {p.quantity} Units
-                          </span>
-                          <div className="sold-subtext">
-                            {p.soldQty || 0} Sold
-                          </div>
+                            <XCircle size={15} /> Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="success"
+                            onClick={saveEdit}
+                            style={{ padding: "8px 14px", fontSize: "0.84rem" }}
+                          >
+                            <Save size={15} /> Save
+                          </button>
                         </div>
-                      )}
-                    </td>
-
-                    <td data-label="Financials">
-                      {isEditing ? (
-                        <div style={{ display: 'flex', gap: '4px' }}>
-                          <input
-                            type="number"
-                            className="table-input sm"
-                            value={editForm.buyingPrice}
-                            onChange={(e) =>
-                              setEditForm({
-                                ...editForm,
-                                buyingPrice: e.target.value
-                              })
-                            }
-                          />
-                          <input
-                            type="number"
-                            className="table-input sm"
-                            value={editForm.sellingPrice}
-                            onChange={(e) =>
-                              setEditForm({
-                                ...editForm,
-                                sellingPrice: e.target.value
-                              })
-                            }
-                          />
-                        </div>
-                      ) : (
-                        <div className="price-group">
-                          <div>
-                            Buy: <span>₹{p.buyingPrice}</span>
-                          </div>
-                          <div className="sell-price">
-                            Sell: <span>₹{p.sellingPrice}</span>
-                          </div>
-                        </div>
-                      )}
-                    </td>
-
-                    <td data-label="Analytics">
-                      <div className="rev-text">Rev: ₹{revenue}</div>
-                      <div
-                        className={`profit-text ${
-                          profit < 0 ? "neg" : "pos"
-                        }`}
-                      >
-                        {profit < 0 ? (
-                          <TrendingDown size={14} />
-                        ) : (
-                          <TrendingUp size={14} />
-                        )}
-                        ₹{profit}
                       </div>
-                    </td>
-
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="action-stack">
-                        {isEditing ? (
-                          <div className="edit-btn-group">
-                            <button
-                              className="success icon-btn"
-                              onClick={saveEdit}
+                    ) : (
+                      <>
+                        <div className="product-metrics-grid">
+                          <div className="product-metric-box">
+                            <span className="product-metric-label">Buying Price</span>
+                            <span className="product-metric-val">{formatINR(buyPrice)}</span>
+                          </div>
+                          <div className="product-metric-box">
+                            <span className="product-metric-label">Unit Margin</span>
+                            <span
+                              className="product-metric-val"
+                              style={{ color: unitProfit >= 0 ? "var(--success)" : "var(--danger)" }}
                             >
-                              <Save size={18} />
+                              {unitProfit >= 0 ? "+" : ""}
+                              {formatINR(unitProfit)} ({marginPct}%)
+                            </span>
+                          </div>
+                          <div className="product-metric-box">
+                            <span className="product-metric-label">Total Revenue</span>
+                            <span className="product-metric-val">{formatINR(revenue)}</span>
+                          </div>
+                          <div className="product-metric-box">
+                            <span className="product-metric-label">Net Profit</span>
+                            <span
+                              className="product-metric-val"
+                              style={{
+                                color: profit < 0 ? "var(--danger)" : "var(--success)",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px"
+                              }}
+                            >
+                              {profit < 0 ? <TrendingDown size={13} /> : <TrendingUp size={13} />}
+                              {formatINR(profit)}
+                            </span>
+                          </div>
+                          <div className="product-metric-box">
+                            <span className="product-metric-label">Units Sold</span>
+                            <span className="product-metric-val">{p.soldQty || 0}</span>
+                          </div>
+                          <div className="product-metric-box">
+                            <span className="product-metric-label">Expiry Date</span>
+                            <span className="product-metric-val">
+                              {expiryStatus ? expiryStatus.label : "No expiry"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="product-card-actions">
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => handleQuickRestock(p, 10)}
+                            style={{ padding: "8px 12px", fontSize: "0.82rem" }}
+                            title="Add 10 units to stock"
+                          >
+                            <PlusCircle size={15} />
+                            <span>Restock +10</span>
+                          </button>
+
+                          <div style={{ display: "inline-flex", gap: "8px" }}>
+                            <button
+                              type="button"
+                              className="manage-btn neutral"
+                              onClick={() => startEdit(p)}
+                              title="Edit product"
+                            >
+                              <Edit3 size={15} />
                             </button>
                             <button
-                              className="danger icon-btn"
-                              onClick={() => setEditId(null)}
+                              type="button"
+                              className="manage-btn danger-soft"
+                              onClick={() => onDelete(p._id)}
+                              title="Delete product"
                             >
-                              <XCircle size={18} />
+                              <Trash2 size={15} />
                             </button>
                           </div>
-                        ) : (
-                          <>
-                            <div className="sell-action-row">
-                              <SellProduct product={p} onSell={onSell} />
-                            </div>
-                            <div className="manage-action-row">
-                              <button
-                                className="primary manage-btn"
-                                onClick={() => startEdit(p)}
-                                title="Edit"
-                              >
-                                <Edit3 size={16} />
-                              </button>
-                              <button
-                                className="danger manage-btn"
-                                onClick={() => onDelete(p._id)}
-                                title="Delete"
-                              >
-                                <Trash2 size={16} />
-                              </button>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
-
-  <style>{`
-        .table-header {
-          padding: 20px 24px;
-          background: var(--bg-secondary);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 15px;
-          border-bottom: 1px solid var(--border-light);
-          flex-wrap: wrap;
-        }
-
-        .search-container {
-          position: relative;
-          flex: 1;
-          max-width: 400px;
-          min-width: 200px;
-        }
-
-        .search-icon {
-          position: absolute;
-          left: 12px;
-          top: 50%;
-          transform: translateY(-50%);
-          color: var(--text-light);
-        }
-
-        .search-input {
-          width: 100%;
-          padding: 10px 15px 10px 40px;
-          border-radius: 12px;
-          border: 1.5px solid var(--border);
-          font-family: inherit;
-          font-size: 0.9rem;
-          transition: all 0.2s;
-        }
-
-        .search-input:focus {
-          outline: none;
-          border-color: var(--primary);
-          box-shadow: 0 0 0 3px rgba(109, 76, 65, 0.1);
-        }
-
-        .badge-count {
-          background: var(--primary-dark);
-          color: white;
-          padding: 6px 14px;
-          border-radius: 20px;
-          font-size: 0.8rem;
-          font-weight: 700;
-        }
-
-        .inventory-table { width: 100%; border-collapse: collapse; }
-        
-        /* HEADER VISIBILITY FIX */
-        .inventory-table th { 
-          text-align: left; 
-          padding: 18px 16px; 
-          font-size: 0.85rem; 
-          background: #4a3728; /* Solid deep brown for contrast */
-          color: #ffffff !important; /* Pure white text */
-          text-transform: uppercase;
-          letter-spacing: 1px;
-          font-weight: 800;
-          border-right: 1px solid rgba(255,255,255,0.05);
-        }
-
-        .inventory-table td { padding: 16px; border-bottom: 1px solid var(--border-light); vertical-align: middle; }
-
-        .product-name-cell { font-weight: 700; color: var(--primary-dark); font-size: 1rem; }
-        .category-tag { font-size: 0.75rem; color: var(--accent); font-weight: 700; text-transform: uppercase; margin-top: 2px; }
-        .expiry-subtext {
-          font-size: 0.72rem;
-          margin-top: 4px;
-          font-weight: 700;
-          display: inline-block;
-          padding: 2px 6px;
-          border-radius: 4px;
-          border: 1px solid transparent;
-        }
-        .exp-expired {
-          background: #f8d7da;
-          color: #721c24;
-          border-color: #f5c6cb;
-        }
-        .exp-warning {
-          background: #fff3cd;
-          color: #856404;
-          border-color: #ffeeba;
-        }
-        .exp-normal {
-          color: var(--text-light);
-          font-weight: normal;
-          padding: 0;
-        }
-
-        .stock-healthy { font-weight: 700; color: var(--primary); }
-        .stock-critical { font-weight: 700; color: var(--danger); }
-        .sold-subtext { font-size: 0.75rem; color: var(--text-light); margin-top: 2px; }
-
-        .price-group div { font-size: 0.85rem; margin: 2px 0; }
-        .price-group span { font-weight: 700; }
-        .sell-price { color: var(--accent); }
-
-        .rev-text { font-size: 0.8rem; color: var(--text-light); }
-        .profit-text { display: flex; align-items: center; gap: 4px; font-weight: 800; font-size: 0.95rem; margin-top: 2px; }
-        .profit-text.pos { color: var(--success); }
-        .profit-text.neg { color: var(--danger); }
-
-        .action-stack { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
-        .sell-action-row { width: 100%; display: flex; justify-content: flex-end; }
-        
-        /* IMPROVED SELL TOOL UI */
-        .sell-action-row input { 
-          width: 100px !important; /* Larger width */
-          height: 44px; /* Taller height */
-          border: 1.5px solid var(--border); 
-          border-radius: 12px 0 0 12px;
-          text-align: center;
-          font-weight: 800;
-          font-size: 1.1rem;
-          color: var(--primary-dark);
-        }
-        
-        .sell-action-row button { 
-          height: 44px; 
-          border-radius: 0 12px 12px 0; 
-          padding: 0 20px;
-          background: #509e8b !important; /* Teal green matching your Sell button */
-          color: white;
-          font-weight: 800;
-          font-size: 0.95rem;
-          box-shadow: none;
-        }
-
-        .manage-action-row { display: flex; gap: 8px; }
-        .manage-btn { 
-          width: 44px; 
-          height: 44px; 
-          padding: 0 !important; 
-          display: flex; 
-          justify-content: center; 
-          align-items: center; 
-          border-radius: 12px !important; 
-          box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-        }
-        
-        .manage-btn.primary { background: #4a3728; }
-        .manage-btn.danger { background: #d9534f; }
-
-        .table-input { padding: 10px; border: 1.5px solid var(--border); border-radius: 8px; width: 100%; }
-
-        @media (max-width: 1024px) {
-          .table-header { flex-direction: column; align-items: stretch; }
-          .search-container { max-width: none; order: 3; }
-          .inventory-table thead { display: none; }
-          .inventory-table tr { display: block; padding: 20px 15px; border-bottom: 8px solid var(--bg-secondary); }
-          .inventory-table td { display: flex; justify-content: space-between; align-items: center; border: none; padding: 10px 0; }
-          .inventory-table td::before { content: attr(data-label); font-weight: 800; font-size: 0.85rem; color: var(--text-light); }
-          .action-stack { align-items: center; width: 100%; margin-top: 15px; }
-          .sell-action-row { justify-content: center; }
-        }
-      `}</style>
-
     </div>
   );
 }

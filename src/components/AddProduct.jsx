@@ -1,7 +1,24 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { Plus, X } from "lucide-react";
 
-export default function AddProduct({ onAdd }) {
+const COLD_DRINK_SIZES = [
+  "100 ml",
+  "200 ml",
+  "250 ml",
+  "300 ml",
+  "500 ml",
+  "600 ml",
+  "750 ml",
+  "1000 ml",
+  "1500 ml",
+  "1750 ml",
+  "2000 ml",
+  "2250 ml",
+  "2500 ml"
+];
+
+export default function AddProduct({ onAdd, onCancel }) {
   const [form, setForm] = useState({
     name: "",
     category: "",
@@ -25,35 +42,27 @@ export default function AddProduct({ onAdd }) {
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    let numericCapacity = form.capacity;
+    let numericCapacity = Number(form.capacity);
 
-    // 🔥 Convert Cold Drink "500 ml" → 500
     if (form.category === "Cold Drink") {
       numericCapacity = Number(form.capacity.split(" ")[0]);
     }
 
-    // 🔥 Convert Bakery input to number
-    if (form.category === "Bakery") {
-      numericCapacity = Number(form.capacity);
-    }
-
-    if (isNaN(numericCapacity)) {
-      toast.error("Invalid capacity");
+    if (isNaN(numericCapacity) || numericCapacity <= 0) {
+      toast.error("Please enter a valid capacity");
       return;
     }
 
     onAdd({
-      name: form.name,
+      name: form.name.trim(),
       category: form.category,
-      capacity: numericCapacity,   // ✅ PURE NUMBER
+      capacity: numericCapacity,
       quantity: Number(form.quantity),
       buyingPrice: Number(form.buyingPrice),
       sellingPrice: Number(form.sellingPrice),
       soldQty: 0,
       expiryDate: form.expiryDate || undefined
     });
-
-    toast.success("Product added successfully!");
 
     setForm({
       name: "",
@@ -66,104 +75,185 @@ export default function AddProduct({ onAdd }) {
     });
   };
 
+  const buy = Number(form.buyingPrice);
+  const sell = Number(form.sellingPrice);
+  const hasMargin = form.buyingPrice !== "" && form.sellingPrice !== "" && !isNaN(buy) && !isNaN(sell);
+  const unitProfit = sell - buy;
+  const marginPct = buy > 0 ? Math.round((unitProfit / buy) * 100) : 0;
+
   return (
-    <div className="card">
-      <h3>Add Product</h3>
+    <div className="card" style={{ animation: "fadeIn 0.25s ease-out" }}>
+      <div className="section-head">
+        <div>
+          <h3 className="section-title">
+            <Plus size={18} color="var(--primary)" />
+            <span>Add New Product</span>
+          </h3>
+          <p style={{ fontSize: "0.84rem", marginTop: "3px" }}>
+            Enter item details and pricing to add it to your catalog.
+          </p>
+        </div>
 
-      <form onSubmit={handleSubmit}>
-        <input
-          name="name"
-          placeholder="Product Name"
-          value={form.name}
-          onChange={handleChange}
-          required
-        />
-
-        <select
-          name="category"
-          value={form.category}
-          onChange={handleChange}
-          required
-        >
-          <option value="">Select Category</option>
-          <option value="Bakery">Bakery</option>
-          <option value="Cold Drink">Cold Drink</option>
-        </select>
-
-        {form.category === "Cold Drink" && (
-          <select
-            name="capacity"
-            value={form.capacity}
-            onChange={handleChange}
-            required
-          >
-            <option value="">Select Capacity</option>
-            <option value="100 ml">100 ml</option>
-            <option value="200 ml">200 ml</option>
-            <option value="250 ml">250 ml</option>
-            <option value="300 ml">300 ml</option>
-            <option value="500 ml">500 ml</option>
-            <option value="600 ml">600 ml</option>
-            <option value="750 ml">750 ml</option>
-            <option value="1000 ml">1000 ml</option>
-            <option value="1500 ml">1500 ml</option>
-            <option value="1750 ml">1750 ml</option>
-            <option value="2000 ml">2000 ml</option>
-            <option value="2250 ml">2250 ml</option>
-            <option value="2500 ml">2500 ml</option>
-            
-          </select>
+        {onCancel && (
+          <button type="button" className="ghost icon-btn" onClick={onCancel} aria-label="Close">
+            <X size={18} />
+          </button>
         )}
+      </div>
 
-        {form.category === "Bakery" && (
+      <form onSubmit={handleSubmit} className="form-grid">
+        <div className="field">
+          <label className="field-label" htmlFor="add-name">Product Name</label>
           <input
-            name="capacity"
-            placeholder="Capacity (grams)"
-            value={form.capacity}
+            id="add-name"
+            name="name"
+            placeholder="e.g. Butter Croissant"
+            value={form.name}
             onChange={handleChange}
             required
           />
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="add-category">Category</label>
+          <select
+            id="add-category"
+            name="category"
+            value={form.category}
+            onChange={handleChange}
+            required
+          >
+            <option value="">Select Category</option>
+            <option value="Bakery">Bakery</option>
+            <option value="Cold Drink">Cold Drink</option>
+          </select>
+        </div>
+
+        {form.category === "Cold Drink" && (
+          <div className="field">
+            <label className="field-label" htmlFor="add-drink-cap">Bottle / Can Size</label>
+            <select
+              id="add-drink-cap"
+              name="capacity"
+              value={form.capacity}
+              onChange={handleChange}
+              required
+            >
+              <option value="">Select Size</option>
+              {COLD_DRINK_SIZES.map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </div>
         )}
 
-        <input
-          type="number"
-          name="quantity"
-          placeholder="Quantity"
-          value={form.quantity}
-          onChange={handleChange}
-          required
-        />
+        {form.category === "Bakery" && (
+          <div className="field">
+            <label className="field-label" htmlFor="add-bakery-cap">Weight (grams)</label>
+            <input
+              id="add-bakery-cap"
+              type="number"
+              min="1"
+              name="capacity"
+              placeholder="e.g. 250"
+              value={form.capacity}
+              onChange={handleChange}
+              required
+            />
+          </div>
+        )}
 
-        <input
-          type="number"
-          name="buyingPrice"
-          placeholder="Buying Price"
-          value={form.buyingPrice}
-          onChange={handleChange}
-          required
-        />
-
-        <input
-          type="number"
-          name="sellingPrice"
-          placeholder="Selling Price"
-          value={form.sellingPrice}
-          onChange={handleChange}
-          required
-        />
-
-        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', gap: '4px', textAlign: 'left', margin: '0 0 10px' }}>
-          <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-light)', marginLeft: '4px' }}>Expiry Date (Optional)</label>
+        <div className="field">
+          <label className="field-label" htmlFor="add-qty">Stock Quantity</label>
           <input
+            id="add-qty"
+            type="number"
+            min="0"
+            name="quantity"
+            placeholder="e.g. 24"
+            value={form.quantity}
+            onChange={handleChange}
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="add-buy">Buying Price (₹)</label>
+          <input
+            id="add-buy"
+            type="number"
+            min="0"
+            step="0.01"
+            name="buyingPrice"
+            placeholder="Cost per unit"
+            value={form.buyingPrice}
+            onChange={handleChange}
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="add-sell">Selling Price (₹)</label>
+          <input
+            id="add-sell"
+            type="number"
+            min="0"
+            step="0.01"
+            name="sellingPrice"
+            placeholder="Sale price per unit"
+            value={form.sellingPrice}
+            onChange={handleChange}
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="add-expiry">Expiry Date (Optional)</label>
+          <input
+            id="add-expiry"
             type="date"
             name="expiryDate"
             value={form.expiryDate}
             onChange={handleChange}
-            style={{ margin: 0, height: '40px' }}
           />
         </div>
 
-        <button className="primary">Add Product</button>
+        <div
+          style={{
+            gridColumn: "1 / -1",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "12px",
+            paddingTop: "6px",
+            borderTop: "1px solid var(--border-light)"
+          }}
+        >
+          <div>
+            {hasMargin ? (
+              <span className={`status-pill ${unitProfit >= 0 ? "pill-success" : "pill-danger"}`}>
+                Unit Margin: {unitProfit >= 0 ? "+" : ""}₹{unitProfit.toFixed(2)} ({marginPct}%)
+              </span>
+            ) : (
+              <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
+                Enter buying &amp; selling prices to preview margin
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: "flex", gap: "10px" }}>
+            {onCancel && (
+              <button type="button" className="ghost" onClick={onCancel}>
+                Cancel
+              </button>
+            )}
+            <button type="submit" className="primary">
+              <Plus size={16} />
+              <span>Add Product</span>
+            </button>
+          </div>
+        </div>
       </form>
     </div>
   );

@@ -1,8 +1,24 @@
 import { useState, useMemo } from "react";
 import toast from "react-hot-toast";
-import { Trash2, AlertOctagon, IndianRupee, ClipboardList, Calendar } from "lucide-react";
+import {
+  Trash2,
+  IndianRupee,
+  ClipboardList,
+  Calendar,
+  AlertOctagon
+} from "lucide-react";
 
-export default function WastagePage({ products = [], wastage = [], onLogWastage }) {
+export default function WastagePage({
+  products = [],
+  wastage = [],
+  onLogWastage
+}) {
+  const safeProducts = Array.isArray(products) ? products : [];
+  const safeWastage = useMemo(
+    () => (Array.isArray(wastage) ? wastage : []),
+    [wastage]
+  );
+
   const [form, setForm] = useState({
     productId: "",
     quantity: "",
@@ -13,6 +29,12 @@ export default function WastagePage({ products = [], wastage = [], onLogWastage 
     setForm({ ...form, [e.target.name]: e.target.value });
   };
 
+  const selectedProduct = safeProducts.find((p) => p._id === form.productId);
+  const previewCost =
+    selectedProduct && form.quantity
+      ? Number(selectedProduct.buyingPrice || 0) * Number(form.quantity || 0)
+      : 0;
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.productId || !form.quantity || !form.reason) {
@@ -20,11 +42,7 @@ export default function WastagePage({ products = [], wastage = [], onLogWastage 
       return;
     }
 
-    onLogWastage(
-      form.productId,
-      Number(form.quantity),
-      form.reason
-    );
+    onLogWastage(form.productId, Number(form.quantity), form.reason);
 
     setForm({
       productId: "",
@@ -33,88 +51,127 @@ export default function WastagePage({ products = [], wastage = [], onLogWastage 
     });
   };
 
-  // Calculations
   const totalWastageCost = useMemo(() => {
-    return wastage.reduce((sum, w) => sum + Number(w.cost || 0), 0);
-  }, [wastage]);
+    return safeWastage.reduce((sum, w) => sum + Number(w.cost || 0), 0);
+  }, [safeWastage]);
 
   const totalWastedItems = useMemo(() => {
-    return wastage.reduce((sum, w) => sum + Number(w.quantity || 0), 0);
-  }, [wastage]);
+    return safeWastage.reduce((sum, w) => sum + Number(w.quantity || 0), 0);
+  }, [safeWastage]);
 
   return (
-    <div className="container" style={{ animation: "fadeIn 0.6s ease-out" }}>
-      <header style={{ marginBottom: "2rem" }}>
-        <h2 style={{ textAlign: "left", marginBottom: "0.5rem" }}>Wastage Management</h2>
-        <p style={{ color: "var(--text-light)" }}>Track and record expired, damaged, or wasted bakery items.</p>
+    <div className="container">
+      <header className="page-header">
+        <div>
+          <span className="page-eyebrow">Loss Control</span>
+          <h2 className="page-title">Wastage Management</h2>
+          <p className="page-subtitle">
+            Record expired, spoiled, or damaged items and automatically adjust inventory.
+          </p>
+        </div>
       </header>
 
-      {/* KPI Stats */}
-      <div className="dashboard" style={{ marginBottom: "2rem" }}>
-        <div className="stat" style={{ borderLeft: "4px solid var(--danger)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-light)" }}>
-            <h3>Total Wasted Cost</h3>
-            <IndianRupee size={18} color="var(--danger)" />
+      {/* KPI STATS */}
+      <div className="kpi-grid">
+        <div className="stat">
+          <div className="stat-top">
+            <h3>Total Write-Off Cost</h3>
+            <span className="stat-icon danger">
+              <IndianRupee size={18} />
+            </span>
           </div>
-          <span style={{ color: "var(--danger)" }}>₹{totalWastageCost.toLocaleString("en-IN")}</span>
-          <p style={{ fontSize: "0.75rem", marginTop: "8px", color: "var(--text-light)" }}>Financial loss write-off</p>
+          <div className="stat-value" style={{ color: "var(--danger)" }}>
+            ₹{totalWastageCost.toLocaleString("en-IN")}
+          </div>
+          <div className="stat-meta">Financial loss recorded</div>
         </div>
 
         <div className="stat">
-          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-light)" }}>
-            <h3>Total Discarded Units</h3>
-            <Trash2 size={18} />
+          <div className="stat-top">
+            <h3>Discarded Units</h3>
+            <span className="stat-icon warning">
+              <Trash2 size={18} />
+            </span>
           </div>
-          <span>{totalWastedItems}</span>
-          <p style={{ fontSize: "0.75rem", marginTop: "8px", color: "var(--text-light)" }}>Total items discarded</p>
+          <div className="stat-value">
+            {totalWastedItems.toLocaleString("en-IN")}
+          </div>
+          <div className="stat-meta">Total items removed from stock</div>
+        </div>
+
+        <div className="stat">
+          <div className="stat-top">
+            <h3>Wastage Entries</h3>
+            <span className="stat-icon">
+              <ClipboardList size={18} />
+            </span>
+          </div>
+          <div className="stat-value">{safeWastage.length}</div>
+          <div className="stat-meta">Logged incidents</div>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem", alignItems: "start" }} className="wastage-layout">
-        {/* Log Wastage Card */}
+      {/* FORM + LOGS */}
+      <div className="dashboard-split" style={{ gridTemplateColumns: "1fr 1.75fr" }}>
         <div className="card">
-          <h3>Log Inventory Wastage</h3>
-          <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "15px" }}>
-            
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px", textAlign: "left" }}>
-              <label style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-light)", marginLeft: "4px" }}>Product</label>
+          <div className="section-head">
+            <h3 className="section-title">
+              <AlertOctagon size={18} color="var(--danger)" />
+              <span>Log Wastage</span>
+            </h3>
+          </div>
+
+          <form
+            onSubmit={handleSubmit}
+            style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+          >
+            <div className="field">
+              <label className="field-label" htmlFor="waste-product">
+                Product
+              </label>
               <select
+                id="waste-product"
                 name="productId"
                 value={form.productId}
                 onChange={handleChange}
                 required
-                style={{ height: "46px", padding: "10px", borderRadius: "10px", border: "1.5px solid var(--border)", fontSize: "0.9rem" }}
               >
                 <option value="">Select Product</option>
-                {products.map((p) => (
-                  <option key={p._id} value={p._id}>
+                {safeProducts.map((p) => (
+                  <option key={p._id} value={p._id} disabled={p.quantity <= 0}>
                     {p.name} ({p.quantity} in stock)
                   </option>
                 ))}
               </select>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px", textAlign: "left" }}>
-              <label style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-light)", marginLeft: "4px" }}>Quantity to Discard</label>
+            <div className="field">
+              <label className="field-label" htmlFor="waste-qty">
+                Quantity to Discard
+              </label>
               <input
+                id="waste-qty"
                 type="number"
+                min="1"
+                max={selectedProduct?.quantity || undefined}
                 name="quantity"
-                placeholder="Quantity"
+                placeholder="Enter quantity"
                 value={form.quantity}
                 onChange={handleChange}
                 required
-                style={{ height: "46px", padding: "10px", borderRadius: "10px", border: "1.5px solid var(--border)", fontSize: "0.9rem", margin: 0 }}
               />
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px", textAlign: "left" }}>
-              <label style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-light)", marginLeft: "4px" }}>Reason</label>
+            <div className="field">
+              <label className="field-label" htmlFor="waste-reason">
+                Reason
+              </label>
               <select
+                id="waste-reason"
                 name="reason"
                 value={form.reason}
                 onChange={handleChange}
                 required
-                style={{ height: "46px", padding: "10px", borderRadius: "10px", border: "1.5px solid var(--border)", fontSize: "0.9rem" }}
               >
                 <option value="">Select Reason</option>
                 <option value="Expired">Expired</option>
@@ -124,17 +181,26 @@ export default function WastagePage({ products = [], wastage = [], onLogWastage 
               </select>
             </div>
 
-            <button className="primary" style={{ marginTop: "10px", height: "46px", fontWeight: "bold" }}>
-              Record Wastage
+            {previewCost > 0 && (
+              <div className="status-pill pill-danger" style={{ justifyContent: "center", padding: "8px 12px" }}>
+                Estimated write-off: ₹{previewCost.toLocaleString("en-IN")}
+              </div>
+            )}
+
+            <button type="submit" className="primary" style={{ marginTop: "4px" }}>
+              <Trash2 size={16} />
+              <span>Record Wastage</span>
             </button>
           </form>
         </div>
 
-        {/* Wastage Logs Table */}
-        <div className="card" style={{ padding: "0", overflow: "hidden" }}>
-          <div style={{ padding: "20px 24px", background: "var(--bg-secondary)", display: "flex", alignItems: "center", gap: "10px", borderBottom: "1px solid var(--border-light)" }}>
-            <ClipboardList size={22} color="var(--primary)" />
-            <h3 style={{ margin: 0 }}>Wastage Logs</h3>
+        <div className="card card-flush">
+          <div className="table-header">
+            <div className="table-header-title">
+              <ClipboardList size={19} color="var(--primary)" />
+              <h3>Wastage History</h3>
+            </div>
+            <span className="badge-count">{safeWastage.length} Logs</span>
           </div>
 
           <div className="table-wrapper">
@@ -149,30 +215,49 @@ export default function WastagePage({ products = [], wastage = [], onLogWastage 
                 </tr>
               </thead>
               <tbody>
-                {wastage.length === 0 ? (
+                {safeWastage.length === 0 ? (
                   <tr>
-                    <td colSpan="5" style={{ textAlign: "center", padding: "40px", color: "var(--text-light)" }}>
+                    <td
+                      colSpan="5"
+                      style={{
+                        textAlign: "center",
+                        padding: "48px 24px",
+                        color: "var(--text-light)"
+                      }}
+                    >
                       No wastage logs recorded yet.
                     </td>
                   </tr>
                 ) : (
-                  wastage.map((w) => (
+                  safeWastage.map((w) => (
                     <tr key={w._id}>
-                      <td data-label="Date" style={{ color: "var(--text-light)", fontSize: "0.85rem" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <td data-label="Date" style={{ color: "var(--text-light)" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
                           <Calendar size={14} />
-                          {new Date(w.date || w.createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}
-                        </div>
+                          {new Date(w.date || w.createdAt).toLocaleDateString(
+                            "en-IN",
+                            { dateStyle: "medium" }
+                          )}
+                        </span>
                       </td>
-                      <td data-label="Product" style={{ fontWeight: "700", color: "var(--primary-dark)" }}>
+                      <td
+                        data-label="Product"
+                        style={{ fontWeight: 700, color: "var(--primary-dark)" }}
+                      >
                         {w.productName}
                       </td>
-                      <td data-label="Quantity" style={{ fontWeight: "700" }}>{w.quantity} units</td>
-                      <td data-label="Cost" style={{ fontWeight: "800", color: "var(--danger)" }}>
-                        ₹{w.cost.toLocaleString("en-IN")}
+                      <td data-label="Quantity" className="tabular" style={{ fontWeight: 700 }}>
+                        {w.quantity} units
+                      </td>
+                      <td
+                        data-label="Cost"
+                        className="tabular"
+                        style={{ fontWeight: 800, color: "var(--danger)" }}
+                      >
+                        ₹{Number(w.cost || 0).toLocaleString("en-IN")}
                       </td>
                       <td data-label="Reason">
-                        <span className="reason-tag">{w.reason}</span>
+                        <span className="status-pill pill-danger">{w.reason}</span>
                       </td>
                     </tr>
                   ))
@@ -182,23 +267,6 @@ export default function WastagePage({ products = [], wastage = [], onLogWastage 
           </div>
         </div>
       </div>
-
-      <style>{`
-        .reason-tag {
-          background: #ffebee;
-          color: #c62828;
-          font-weight: 700;
-          font-size: 0.75rem;
-          padding: 4px 10px;
-          border-radius: 6px;
-          text-transform: uppercase;
-        }
-        @media (max-width: 900px) {
-          .wastage-layout {
-            grid-template-columns: 1fr !important;
-          }
-        }
-      `}</style>
     </div>
   );
 }

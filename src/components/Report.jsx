@@ -1,15 +1,24 @@
-import { useMemo, useState, useEffect } from "react";
-import { 
-  Calendar, 
-  Search, 
-  ChevronLeft, 
-  ChevronRight, 
-  TrendingUp, 
+import { useMemo, useState } from "react";
+import {
+  Calendar,
+  Search,
+  ChevronLeft,
+  ChevronRight,
   IndianRupee,
-  FileText 
+  FileText,
+  Package,
+  TrendingUp,
+  RotateCcw
 } from "lucide-react";
 
 const PAGE_SIZE = 10;
+
+function formatDateInput(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export default function Report({
   sales = [],
@@ -18,22 +27,16 @@ export default function Report({
   setFromDate,
   setToDate
 }) {
-  // ✅ SAFETY FIX (DO NOT REMOVE)
-  const safeSales = Array.isArray(sales) ? sales : [];
-
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
 
-  /* =========================
-      FILTER + SEARCH + SORT
-  ========================= */
   const filteredSales = useMemo(() => {
+    const safeSales = Array.isArray(sales) ? sales : [];
     return safeSales
       .filter((sale) => {
         if (!sale) return false;
 
         const saleDate = new Date(sale.date).toISOString().split("T")[0];
-
         if (fromDate && saleDate < fromDate) return false;
         if (toDate && saleDate > toDate) return false;
 
@@ -47,24 +50,18 @@ export default function Report({
         return true;
       })
       .sort((a, b) => new Date(b.date) - new Date(a.date));
-  }, [safeSales, fromDate, toDate, search]);
+  }, [sales, fromDate, toDate, search]);
 
-  /* =========================
-      PAGINATION LOGIC
-  ========================= */
   const totalPages = Math.max(1, Math.ceil(filteredSales.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
 
   const paginatedSales = useMemo(() => {
-    return filteredSales.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  }, [filteredSales, page]);
+    return filteredSales.slice(
+      (currentPage - 1) * PAGE_SIZE,
+      currentPage * PAGE_SIZE
+    );
+  }, [filteredSales, currentPage]);
 
-  useEffect(() => {
-    if (page > totalPages) setPage(1);
-  }, [totalPages, page]);
-
-  /* =========================
-      TOTALS
-  ========================= */
   const totalRevenue = useMemo(
     () => filteredSales.reduce((sum, s) => sum + Number(s.total || 0), 0),
     [filteredSales]
@@ -75,78 +72,138 @@ export default function Report({
     [filteredSales]
   );
 
+  const totalUnits = useMemo(
+    () => filteredSales.reduce((sum, s) => sum + Number(s.quantity || 0), 0),
+    [filteredSales]
+  );
+
+  const applyPreset = (days) => {
+    const today = new Date();
+    const end = formatDateInput(today);
+    if (days === null) {
+      setFromDate("");
+      setToDate("");
+    } else {
+      const start = new Date(today);
+      start.setDate(today.getDate() - days);
+      setFromDate(formatDateInput(start));
+      setToDate(end);
+    }
+    setPage(1);
+  };
+
   return (
-    <div className="container" style={{ animation: "fadeIn 0.6s ease-out" }}>
-      <header style={{ marginBottom: "2rem" }}>
-        <h2 style={{ textAlign: "left", marginBottom: "0.5rem" }}>
-          Sales Analytics
-        </h2>
-        <p style={{ color: "var(--text-light)" }}>
-          Detailed performance report for Taj Enterprises.
-        </p>
+    <div className="container">
+      <header className="page-header">
+        <div>
+          <span className="page-eyebrow">Analytics</span>
+          <h2 className="page-title">Sales &amp; Profit Reports</h2>
+          <p className="page-subtitle">
+            Filter transactions by date or product to review revenue and net profit.
+          </p>
+        </div>
+
+        <div className="filter-pills">
+          <button
+            type="button"
+            className="filter-pill"
+            onClick={() => applyPreset(0)}
+          >
+            Today
+          </button>
+          <button
+            type="button"
+            className="filter-pill"
+            onClick={() => applyPreset(6)}
+          >
+            Last 7 Days
+          </button>
+          <button
+            type="button"
+            className="filter-pill"
+            onClick={() => applyPreset(29)}
+          >
+            Last 30 Days
+          </button>
+          {(fromDate || toDate) && (
+            <button
+              type="button"
+              className="filter-pill active"
+              onClick={() => applyPreset(null)}
+            >
+              <RotateCcw size={13} /> Clear Dates
+            </button>
+          )}
+        </div>
       </header>
 
-      {/* 📊 SUMMARY KPI CARDS */}
-      <div className="dashboard" style={{ marginBottom: "2rem" }}>
+      {/* KPI CARDS */}
+      <div className="kpi-grid">
         <div className="stat">
-          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-light)" }}>
+          <div className="stat-top">
             <h3>Total Orders</h3>
-            <FileText size={18} />
+            <span className="stat-icon">
+              <FileText size={18} />
+            </span>
           </div>
-          <span>{filteredSales.length}</span>
-          <p style={{ fontSize: "0.75rem", marginTop: "8px", color: "var(--text-light)" }}>
-            Successful transactions
-          </p>
+          <div className="stat-value">{filteredSales.length}</div>
+          <div className="stat-meta">Matching transactions</div>
         </div>
 
         <div className="stat">
-          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-light)" }}>
-            <h3>Period Revenue</h3>
-            <IndianRupee size={18} color="var(--primary)" />
+          <div className="stat-top">
+            <h3>Units Sold</h3>
+            <span className="stat-icon accent">
+              <Package size={18} />
+            </span>
           </div>
-          <span>₹{totalRevenue.toLocaleString("en-IN")}</span>
-          <p style={{ fontSize: "0.75rem", marginTop: "8px", color: "var(--text-light)" }}>
-            Gross sales amount
-          </p>
+          <div className="stat-value">{totalUnits.toLocaleString("en-IN")}</div>
+          <div className="stat-meta">Items sold in period</div>
         </div>
 
-        <div
-          className="stat"
-          style={{
-            borderLeft: `4px solid ${
-              totalProfit >= 0 ? "var(--success)" : "var(--danger)"
-            }`
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-light)" }}>
-            <h3>Net Profit</h3>
-            <IndianRupee
-              size={18}
-              color={totalProfit >= 0 ? "var(--success)" : "var(--danger)"}
-            />
+        <div className="stat">
+          <div className="stat-top">
+            <h3>Period Revenue</h3>
+            <span className="stat-icon">
+              <IndianRupee size={18} />
+            </span>
           </div>
-          <span
+          <div className="stat-value">₹{totalRevenue.toLocaleString("en-IN")}</div>
+          <div className="stat-meta">Gross sales amount</div>
+        </div>
+
+        <div className="stat">
+          <div className="stat-top">
+            <h3>Net Profit</h3>
+            <span
+              className={`stat-icon ${totalProfit >= 0 ? "success" : "danger"}`}
+            >
+              <TrendingUp size={18} />
+            </span>
+          </div>
+          <div
+            className="stat-value"
             style={{
               color: totalProfit >= 0 ? "var(--success)" : "var(--danger)"
             }}
           >
             ₹{totalProfit.toLocaleString("en-IN")}
-          </span>
-          <p style={{ fontSize: "0.75rem", marginTop: "8px", color: "var(--text-light)" }}>
+          </div>
+          <div className="stat-meta">
             {totalProfit >= 0 ? "Profit realized" : "Loss incurred"}
-          </p>
+          </div>
         </div>
       </div>
 
-      <div className="card" style={{ padding: "0", overflow: "hidden" }}>
-        {/* 🔍 FILTER TOOLBAR */}
-        <div className="table-header" style={{ display: "flex", gap: "15px", flexWrap: "wrap", padding: "20px" }}>
-          <div className="search-container" style={{ flex: "2", minWidth: "250px" }}>
-            <Search size={18} className="search-icon" />
+      {/* SALES TABLE CARD */}
+      <div className="card card-flush">
+        <div className="table-header">
+          <div className="search-container" style={{ maxWidth: "360px" }}>
+            <Search size={16} className="search-icon" />
             <input
               type="text"
               className="search-input"
-              placeholder="Filter by product name..."
+              placeholder="Search sold product..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -155,27 +212,59 @@ export default function Report({
             />
           </div>
 
-          <div style={{ display: "flex", gap: "10px", flex: "1", minWidth: "250px" }}>
-            <div style={{ position: "relative", flex: "1" }}>
-              <Calendar size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--text-light)" }} />
+          <div
+            style={{
+              display: "flex",
+              gap: "10px",
+              flexWrap: "wrap",
+              alignItems: "center"
+            }}
+          >
+            <div style={{ position: "relative" }}>
+              <Calendar
+                size={14}
+                style={{
+                  position: "absolute",
+                  left: "11px",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--text-muted)",
+                  pointerEvents: "none"
+                }}
+              />
               <input
                 type="date"
                 className="table-input"
-                style={{ paddingLeft: "30px", fontSize: "0.85rem" }}
+                style={{ paddingLeft: "32px", width: "160px" }}
                 value={fromDate}
+                aria-label="From date"
                 onChange={(e) => {
                   setFromDate(e.target.value);
                   setPage(1);
                 }}
               />
             </div>
-            <div style={{ position: "relative", flex: "1" }}>
-              <Calendar size={14} style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", color: "var(--text-light)" }} />
+
+            <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>to</span>
+
+            <div style={{ position: "relative" }}>
+              <Calendar
+                size={14}
+                style={{
+                  position: "absolute",
+                  left: "11px",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--text-muted)",
+                  pointerEvents: "none"
+                }}
+              />
               <input
                 type="date"
                 className="table-input"
-                style={{ paddingLeft: "30px", fontSize: "0.85rem" }}
+                style={{ paddingLeft: "32px", width: "160px" }}
                 value={toDate}
+                aria-label="To date"
                 onChange={(e) => {
                   setToDate(e.target.value);
                   setPage(1);
@@ -185,46 +274,62 @@ export default function Report({
           </div>
         </div>
 
-        {/* 📋 REPORT TABLE */}
         <div className="table-wrapper">
           <table className="inventory-table">
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Product Name</th>
+                <th>Product</th>
                 <th>Quantity</th>
                 <th>Revenue</th>
-                <th>Profit/Loss</th>
+                <th style={{ textAlign: "right" }}>Profit / Loss</th>
               </tr>
             </thead>
             <tbody>
               {filteredSales.length === 0 ? (
                 <tr>
-                  <td colSpan="5" style={{ textAlign: "center", padding: "40px", color: "var(--text-light)" }}>
-                    No matching sales records found.
+                  <td
+                    colSpan="5"
+                    style={{
+                      textAlign: "center",
+                      padding: "48px 24px",
+                      color: "var(--text-light)"
+                    }}
+                  >
+                    No matching sales records found for this filter.
                   </td>
                 </tr>
               ) : (
                 paginatedSales.map((s) => (
                   <tr key={s._id || s.saleId}>
-                    <td data-label="Date" style={{ color: "var(--text-light)", fontSize: "0.85rem" }}>
-                      {new Date(s.date).toLocaleDateString("en-IN", { dateStyle: "medium" })}
-                    </td>
-                    <td data-label="Product" style={{ fontWeight: "700", color: "var(--primary-dark)" }}>
-                      {s.productName}
-                    </td>
-                    <td data-label="Quantity">{s.quantity}</td>
-                    <td data-label="Revenue" style={{ fontWeight: "600" }}>
-                      ₹{s.total.toLocaleString("en-IN")}
+                    <td data-label="Date" style={{ color: "var(--text-light)" }}>
+                      {new Date(s.date).toLocaleDateString("en-IN", {
+                        dateStyle: "medium"
+                      })}
                     </td>
                     <td
-                      data-label="Profit"
-                      style={{
-                        fontWeight: "800",
-                        color: s.profit >= 0 ? "var(--success)" : "var(--danger)"
-                      }}
+                      data-label="Product"
+                      style={{ fontWeight: 700, color: "var(--primary-dark)" }}
                     >
-                      ₹{s.profit.toLocaleString("en-IN")}
+                      {s.productName}
+                    </td>
+                    <td data-label="Quantity" className="tabular">
+                      <span className="status-pill pill-neutral">
+                        {s.quantity} units
+                      </span>
+                    </td>
+                    <td data-label="Revenue" className="tabular" style={{ fontWeight: 700 }}>
+                      ₹{Number(s.total || 0).toLocaleString("en-IN")}
+                    </td>
+                    <td data-label="Profit / Loss" className="tabular" style={{ textAlign: "right" }}>
+                      <span
+                        className={`status-pill ${
+                          Number(s.profit) >= 0 ? "pill-success" : "pill-danger"
+                        }`}
+                      >
+                        {Number(s.profit) >= 0 ? "+" : ""}₹
+                        {Number(s.profit || 0).toLocaleString("en-IN")}
+                      </span>
                     </td>
                   </tr>
                 ))
@@ -233,45 +338,50 @@ export default function Report({
           </table>
         </div>
 
-        {/* 📄 PAGINATION */}
         {filteredSales.length > 0 && (
           <div
             style={{
               display: "flex",
-              justifyContent: "center",
+              justifyContent: "space-between",
               alignItems: "center",
-              gap: "20px",
-              padding: "20px",
-              background: "var(--bg-secondary)"
+              flexWrap: "wrap",
+              gap: "12px",
+              padding: "14px 22px",
+              borderTop: "1px solid var(--border-light)",
+              background: "#fcfaf6"
             }}
           >
-            <button
-              className="manage-btn"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-              style={{
-                background: page === 1 ? "#ccc" : "var(--primary-dark)",
-                cursor: page === 1 ? "not-allowed" : "pointer"
-              }}
-            >
-              <ChevronLeft size={18} color="white" />
-            </button>
-
-            <span style={{ fontWeight: "700", fontSize: "0.9rem" }}>
-              Page <span style={{ color: "var(--accent)" }}>{page}</span> of {totalPages}
+            <span style={{ fontSize: "0.84rem", color: "var(--text-light)" }}>
+              Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+              {Math.min(currentPage * PAGE_SIZE, filteredSales.length)} of{" "}
+              {filteredSales.length}
             </span>
 
-            <button
-              className="manage-btn"
-              disabled={page === totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              style={{
-                background: page === totalPages ? "#ccc" : "var(--primary-dark)",
-                cursor: page === totalPages ? "not-allowed" : "pointer"
-              }}
-            >
-              <ChevronRight size={18} color="white" />
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <button
+                type="button"
+                className="manage-btn neutral"
+                disabled={currentPage === 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                aria-label="Previous page"
+              >
+                <ChevronLeft size={17} />
+              </button>
+
+              <span style={{ fontWeight: 700, fontSize: "0.86rem" }}>
+                Page {currentPage} of {totalPages}
+              </span>
+
+              <button
+                type="button"
+                className="manage-btn neutral"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                aria-label="Next page"
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
           </div>
         )}
       </div>

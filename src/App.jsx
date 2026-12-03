@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import toast, { Toaster } from "react-hot-toast";
 import api from "./api/api";
 
@@ -11,6 +11,7 @@ import WastagePage from "./pages/WastagePage";
 
 import LoginPage from "./pages/LoginPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import UsersPage from "./pages/UsersPage";
 
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import ProtectedRoute from "./auth/ProtectedRoute";
@@ -180,8 +181,7 @@ function AppContent({ isAuthenticated }) {
             path="/products"
             element={
               <ProtectedRoute>
-                <>
-                  <Navbar />
+                <Navbar products={products} sales={sales}>
                   <ProductsPage
                     products={products}
                     sales={sales}
@@ -190,7 +190,7 @@ function AppContent({ isAuthenticated }) {
                     onUpdate={handleUpdateProduct}
                     onDelete={handleDeleteProduct}
                   />
-                </>
+                </Navbar>
               </ProtectedRoute>
             }
           />
@@ -200,13 +200,13 @@ function AppContent({ isAuthenticated }) {
             path="/"
             element={
               <ProtectedRoute>
-                <>
-                  <Navbar />
+                <Navbar products={products} sales={sales}>
                   <DashboardPage
                     products={products}
                     sales={sales}
+                    wastage={wastage}
                   />
-                </>
+                </Navbar>
               </ProtectedRoute>
             }
           />
@@ -216,8 +216,7 @@ function AppContent({ isAuthenticated }) {
             path="/reports"
             element={
               <ProtectedRoute>
-                <>
-                  <Navbar />
+                <Navbar products={products} sales={sales}>
                   <ReportsPage
                     sales={sales}
                     fromDate={fromDate}
@@ -225,7 +224,7 @@ function AppContent({ isAuthenticated }) {
                     setFromDate={setFromDate}
                     setToDate={setToDate}
                   />
-                </>
+                </Navbar>
               </ProtectedRoute>
             }
           />
@@ -234,17 +233,28 @@ function AppContent({ isAuthenticated }) {
             path="/wastage"
             element={
                <ProtectedRoute>
-                 <>
-                   <Navbar />
+                 <Navbar products={products} sales={sales}>
                    <WastagePage
                      products={products}
                      wastage={wastage}
                      onLogWastage={handleLogWastage}
                    />
-                 </>
+                 </Navbar>
                </ProtectedRoute>
             }
           />
+          {/* ================= OWNERS & TEAM ================= */}
+          <Route
+            path="/users"
+            element={
+              <ProtectedRoute>
+                <Navbar products={products} sales={sales}>
+                  <UsersPage />
+                </Navbar>
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
 
     </Routes>
   );

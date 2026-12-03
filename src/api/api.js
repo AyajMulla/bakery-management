@@ -32,6 +32,7 @@ api.interceptors.response.use(
 
     if (error.response?.status === 401 && !isAuthEndpoint) {
       localStorage.removeItem("token");
+      localStorage.removeItem("user");
       window.dispatchEvent(new Event("auth:unauthorized"));
     }
 

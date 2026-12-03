@@ -3,14 +3,25 @@ import api from "../api/api";
 
 const AuthContext = createContext();
 
+function readStoredUser() {
+  try {
+    const raw = localStorage.getItem("user");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(
     !!localStorage.getItem("token")
   );
+  const [user, setUser] = useState(readStoredUser);
 
   useEffect(() => {
     const handleUnauthorized = () => {
       setIsAuthenticated(false);
+      setUser(null);
     };
 
     window.addEventListener("auth:unauthorized", handleUnauthorized);
@@ -28,6 +39,10 @@ export const AuthProvider = ({ children }) => {
       });
 
       localStorage.setItem("token", res.data.token);
+      if (res.data.user) {
+        localStorage.setItem("user", JSON.stringify(res.data.user));
+        setUser(res.data.user);
+      }
       setIsAuthenticated(true);
       return { success: true };
     } catch (err) {
@@ -68,6 +83,8 @@ const verifyOTPAndResetPassword = async ({
   // 🚪 LOGOUT
   const logout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    setUser(null);
     setIsAuthenticated(false);
   };
 
@@ -75,6 +92,7 @@ const verifyOTPAndResetPassword = async ({
     <AuthContext.Provider
       value={{
         isAuthenticated,
+        user,
         login,
         logout,
         sendOTP,

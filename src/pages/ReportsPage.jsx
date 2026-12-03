@@ -1,4 +1,3 @@
-import DateRangeFilter from "../components/DateRangeFilter";
 import Report from "../components/Report";
 
 export default function ReportsPage({
@@ -9,20 +8,12 @@ export default function ReportsPage({
   setToDate
 }) {
   return (
-    <>
-    <br></br>
-      <DateRangeFilter
-        fromDate={fromDate}
-        toDate={toDate}
-        setFromDate={setFromDate}
-        setToDate={setToDate}
-      />
-<br></br>
-      <Report
-        sales={sales}
-        fromDate={fromDate}
-        toDate={toDate}
-      />
-    </>
+    <Report
+      sales={sales}
+      fromDate={fromDate}
+      toDate={toDate}
+      setFromDate={setFromDate}
+      setToDate={setToDate}
+    />
   );
 }
