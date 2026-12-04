@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BrowserMultiFormatReader } from "@zxing/browser";
+import { BarcodeFormat, BrowserMultiFormatReader } from "@zxing/browser";
 import {
   Camera,
   X,
@@ -10,16 +10,31 @@ import {
   Aperture
 } from "lucide-react";
 
-const SUPPORTED_FORMATS = [
+const NATIVE_FORMATS = [
   "ean_13",
   "ean_8",
   "upc_a",
   "upc_e",
   "code_128",
-  "code_39",
-  "itf",
   "qr_code"
 ];
+
+const ZXING_FORMATS = [
+  BarcodeFormat.EAN_13,
+  BarcodeFormat.EAN_8,
+  BarcodeFormat.UPC_A,
+  BarcodeFormat.UPC_E,
+  BarcodeFormat.CODE_128,
+  BarcodeFormat.QR_CODE
+];
+
+function isPlausibleBarcode(code) {
+  const trimmed = String(code || "").trim();
+  if (trimmed.length < 6) return false;
+  // Reject trivial false positives like "00000000" or "111111"
+  if (/^(.)\1+$/.test(trimmed)) return false;
+  return true;
+}
 
 function playBeep() {
   try {
@@ -64,6 +79,7 @@ export default function BarcodeScannerModal({
   const onDetectedRef = useRef(onDetected);
   const detectedRef = useRef(false);
   const refocusTimerRef = useRef(null);
+  const candidateRef = useRef({ code: "", count: 0, lastSeenAt: 0 });
 
   const [manualCode, setManualCode] = useState("");
   const [cameraError, setCameraError] = useState("");
@@ -73,12 +89,10 @@ export default function BarcodeScannerModal({
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
 
-  // Hardware zoom (if supported) + digital zoom fallback
-  const [hwZoomRange, setHwZoomRange] = useState(null); // { min, max, step }
+  const [hwZoomRange, setHwZoomRange] = useState(null);
   const [zoomLevel, setZoomLevel] = useState(2);
 
-  // Manual focus distance (if supported by mobile Chrome)
-  const [focusDistRange, setFocusDistRange] = useState(null); // { min, max, step }
+  const [focusDistRange, setFocusDistRange] = useState(null);
   const [focusDist, setFocusDist] = useState(null);
   const [focusModes, setFocusModes] = useState([]);
   const [snapping, setSnapping] = useState(false);
@@ -103,13 +117,33 @@ export default function BarcodeScannerModal({
     let stream = null;
     let scanTimerId = null;
 
-    const handleCodeFound = (rawCode) => {
-      if (!active || detectedRef.current) return;
+    const acceptCode = (rawCode, { immediate = false } = {}) => {
+      if (!active || detectedRef.current) return false;
       const cleaned = String(rawCode || "").trim();
-      if (!cleaned) return;
+      if (!isPlausibleBarcode(cleaned)) return false;
+
+      if (!immediate) {
+        const now = Date.now();
+        const requiredHits = cleaned.length <= 8 ? 3 : 2;
+        const prev = candidateRef.current;
+
+        if (prev.code === cleaned && now - prev.lastSeenAt <= 1500) {
+          prev.count += 1;
+          prev.lastSeenAt = now;
+        } else {
+          candidateRef.current = { code: cleaned, count: 1, lastSeenAt: now };
+        }
+
+        if (candidateRef.current.count < requiredHits) {
+          setStatusNote(`Reading ${cleaned}... hold steady`);
+          return false;
+        }
+      }
+
       detectedRef.current = true;
       playBeep();
       onDetectedRef.current?.(cleaned);
+      return true;
     };
 
     const openBestStream = async () => {
@@ -153,6 +187,7 @@ export default function BarcodeScannerModal({
         }
 
         detectedRef.current = false;
+        candidateRef.current = { code: "", count: 0, lastSeenAt: 0 };
         setCameraError("");
         setStatusNote("");
 
@@ -237,11 +272,12 @@ export default function BarcodeScannerModal({
         await videoEl.play();
 
         const reader = new BrowserMultiFormatReader();
+        reader.possibleFormats = ZXING_FORMATS;
         readerRef.current = reader;
 
         const nativeDetector =
           "BarcodeDetector" in window
-            ? new window.BarcodeDetector({ formats: SUPPORTED_FORMATS })
+            ? new window.BarcodeDetector({ formats: NATIVE_FORMATS })
             : null;
 
         const canvas = document.createElement("canvas");
@@ -254,50 +290,67 @@ export default function BarcodeScannerModal({
             const vw = videoEl.videoWidth;
             const vh = videoEl.videoHeight;
 
-            // If hardware zoom isn't available, crop center according to digital zoomLevel
+            // Crop strictly to the center target guide box (80% wide x 56% tall),
+            // further zoomed if digital zoom fallback is active.
             const digitalZoom = hwZoomRangeRef.current ? 1 : Math.max(1, zoomRef.current);
-            const cropW = Math.round(vw / digitalZoom);
-            const cropH = Math.round(vh / digitalZoom);
-            const sx = Math.round((vw - cropW) / 2);
-            const sy = Math.round((vh - cropH) / 2);
+            const boxW = (vw * 0.8) / digitalZoom;
+            const boxH = (vh * 0.56) / digitalZoom;
+            const sx = Math.max(0, Math.round((vw - boxW) / 2));
+            const sy = Math.max(0, Math.round((vh - boxH) / 2));
+            const sw = Math.min(vw - sx, Math.round(boxW));
+            const sh = Math.min(vh - sy, Math.round(boxH));
 
-            const targetW = Math.min(1280, cropW);
-            const targetH = Math.round((targetW / cropW) * cropH);
+            const targetW = Math.min(1100, sw);
+            const targetH = Math.max(1, Math.round((targetW / sw) * sh));
 
             if (canvas.width !== targetW || canvas.height !== targetH) {
               canvas.width = targetW;
               canvas.height = targetH;
             }
 
-            ctx.drawImage(videoEl, sx, sy, cropW, cropH, 0, 0, targetW, targetH);
+            ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+            let matchedThisFrame = false;
 
             if (nativeDetector) {
               try {
                 const found = await nativeDetector.detect(canvas);
                 if (found.length > 0 && found[0].rawValue) {
-                  handleCodeFound(found[0].rawValue);
-                  return;
+                  matchedThisFrame = true;
+                  if (acceptCode(found[0].rawValue)) return;
                 }
               } catch {
                 // Fallback to ZXing
               }
             }
 
-            try {
-              const result = reader.decodeFromCanvas(canvas);
-              if (result?.getText) {
-                handleCodeFound(result.getText());
-                return;
+            if (!matchedThisFrame) {
+              try {
+                const result = reader.decodeFromCanvas(canvas);
+                if (result?.getText) {
+                  matchedThisFrame = true;
+                  if (acceptCode(result.getText())) return;
+                }
+              } catch {
+                // No barcode in this frame
               }
-            } catch {
-              // No barcode in this frame
+            }
+
+            if (
+              !matchedThisFrame &&
+              candidateRef.current.code &&
+              Date.now() - candidateRef.current.lastSeenAt > 1200
+            ) {
+              candidateRef.current = { code: "", count: 0, lastSeenAt: 0 };
+              setStatusNote("");
             }
           }
 
-          scanTimerId = setTimeout(scanFrame, 180);
+          scanTimerId = setTimeout(scanFrame, 190);
         };
 
-        scanTimerId = setTimeout(scanFrame, 250);
+        // Wait 550ms for camera exposure & autofocus to settle before scanning
+        scanTimerId = setTimeout(scanFrame, 550);
       } catch {
         if (active) {
           setCameraError(
@@ -382,7 +435,7 @@ export default function BarcodeScannerModal({
         });
         refocusTimerRef.current = setTimeout(() => setStatusNote(""), 900);
       } else {
-        setStatusNote("Try switching Lens or sliding Zoom to 2x–3x and hold 20 cm away.");
+        setStatusNote("Try switching Camera Lens or sliding Zoom to 2x–3x and hold 20 cm away.");
       }
     } catch {
       setStatusNote("");
@@ -407,6 +460,7 @@ export default function BarcodeScannerModal({
     if (snapping || detectedRef.current) return;
     const track = trackRef.current;
     const reader = readerRef.current || new BrowserMultiFormatReader();
+    reader.possibleFormats = ZXING_FORMATS;
     setSnapping(true);
     setStatusNote("Capturing sharp photo...");
 
@@ -426,21 +480,32 @@ export default function BarcodeScannerModal({
       const ctx = canvas.getContext("2d");
 
       if (bitmap && ctx) {
-        canvas.width = Math.min(1600, bitmap.width);
-        canvas.height = Math.round((canvas.width / bitmap.width) * bitmap.height);
-        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        // Crop center 80% x 56% of snapped photo matching the guide box
+        const sx = Math.round(bitmap.width * 0.1);
+        const sy = Math.round(bitmap.height * 0.22);
+        const sw = Math.round(bitmap.width * 0.8);
+        const sh = Math.round(bitmap.height * 0.56);
+        canvas.width = Math.min(1400, sw);
+        canvas.height = Math.round((canvas.width / sw) * sh);
+        ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
         bitmap.close?.();
       } else if (videoRef.current && videoRef.current.videoWidth > 0 && ctx) {
-        canvas.width = videoRef.current.videoWidth;
-        canvas.height = videoRef.current.videoHeight;
-        ctx.drawImage(videoRef.current, 0, 0);
+        const vw = videoRef.current.videoWidth;
+        const vh = videoRef.current.videoHeight;
+        const sx = Math.round(vw * 0.1);
+        const sy = Math.round(vh * 0.22);
+        const sw = Math.round(vw * 0.8);
+        const sh = Math.round(vh * 0.56);
+        canvas.width = sw;
+        canvas.height = sh;
+        ctx.drawImage(videoRef.current, sx, sy, sw, sh, 0, 0, sw, sh);
       }
 
       if ("BarcodeDetector" in window) {
         try {
-          const detector = new window.BarcodeDetector({ formats: SUPPORTED_FORMATS });
+          const detector = new window.BarcodeDetector({ formats: NATIVE_FORMATS });
           const found = await detector.detect(canvas);
-          if (found.length > 0 && found[0].rawValue) {
+          if (found.length > 0 && isPlausibleBarcode(found[0].rawValue)) {
             detectedRef.current = true;
             playBeep();
             onDetectedRef.current?.(found[0].rawValue.trim());
@@ -453,7 +518,7 @@ export default function BarcodeScannerModal({
 
       try {
         const result = reader.decodeFromCanvas(canvas);
-        if (result?.getText) {
+        if (result?.getText && isPlausibleBarcode(result.getText())) {
           detectedRef.current = true;
           playBeep();
           onDetectedRef.current?.(result.getText().trim());
@@ -463,7 +528,7 @@ export default function BarcodeScannerModal({
         // Not found in photo
       }
 
-      setStatusNote("No barcode detected in photo. Try more Zoom or switch Lens.");
+      setStatusNote("No barcode inside box. Align barcode on red line and try again.");
     } finally {
       setSnapping(false);
     }
@@ -577,7 +642,7 @@ export default function BarcodeScannerModal({
                   inset: "22% 10%",
                   border: "2px solid rgba(255, 255, 255, 0.88)",
                   borderRadius: "10px",
-                  boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.28)",
+                  boxShadow: "0 0 0 9999px rgba(0, 0, 0, 0.34)",
                   pointerEvents: "none"
                 }}
               />
@@ -664,7 +729,7 @@ export default function BarcodeScannerModal({
 
               <div style={{ fontSize: "0.76rem", color: statusNote ? "var(--accent)" : "var(--text-light)", fontWeight: statusNote ? 700 : 500 }}>
                 {statusNote ||
-                  "Tip: For small barcodes, slide Zoom to 2x–3x and hold phone 20 cm away, or tap Snap Photo."}
+                  "Align barcode inside the box on the red line (requires 2 steady reads)."}
               </div>
             </div>
           </>
