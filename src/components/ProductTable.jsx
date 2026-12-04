@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Edit3,
   Trash2,
@@ -50,12 +51,23 @@ export default function ProductTable({
   onUpdate,
   onDelete
 }) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [editId, setEditId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeFilter, setActiveFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
   const [expandedIds, setExpandedIds] = useState({});
+
+  const urlFilter = searchParams.get("filter");
+  const activeFilter = FILTERS.some((f) => f.id === urlFilter) ? urlFilter : "all";
+
+  const setActiveFilter = (filterId) => {
+    if (filterId === "all") {
+      setSearchParams({});
+    } else {
+      setSearchParams({ filter: filterId });
+    }
+  };
 
   const getExpiryStatus = (expiryDate) => {
     const diffDays = getDaysUntilExpiry(expiryDate);

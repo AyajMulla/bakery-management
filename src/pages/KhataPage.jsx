@@ -161,7 +161,13 @@ export default function KhataPage({
 
       {/* KPI CARDS */}
       <div className="kpi-grid">
-        <div className="stat">
+        <div
+          className="stat clickable-card"
+          onClick={() => setFilterMode("due")}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === "Enter") setFilterMode("due"); }}
+        >
           <div className="stat-top">
             <h3>Total Pending Udhaar</h3>
             <span className="stat-icon danger">
@@ -171,10 +177,16 @@ export default function KhataPage({
           <div className="stat-value" style={{ color: totalPending > 0 ? "var(--danger)" : "var(--success)" }}>
             {formatINR(totalPending)}
           </div>
-          <div className="stat-meta">{dueCount} customer{dueCount === 1 ? "" : "s"} with balance due</div>
+          <div className="stat-meta">{dueCount} customer{dueCount === 1 ? "" : "s"} with balance due · Tap to filter</div>
         </div>
 
-        <div className="stat">
+        <div
+          className="stat clickable-card"
+          onClick={() => setFilterMode("settled")}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === "Enter") setFilterMode("settled"); }}
+        >
           <div className="stat-top">
             <h3>Total Repayments</h3>
             <span className="stat-icon success">
@@ -184,10 +196,16 @@ export default function KhataPage({
           <div className="stat-value" style={{ color: "var(--success)" }}>
             {formatINR(totalCollected)}
           </div>
-          <div className="stat-meta">Collected across all Khata accounts</div>
+          <div className="stat-meta">Collected across accounts · Tap for settled</div>
         </div>
 
-        <div className="stat">
+        <div
+          className="stat clickable-card"
+          onClick={() => setFilterMode("all")}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => { if (e.key === "Enter") setFilterMode("all"); }}
+        >
           <div className="stat-top">
             <h3>Khata Customers</h3>
             <span className="stat-icon">
@@ -195,7 +213,7 @@ export default function KhataPage({
             </span>
           </div>
           <div className="stat-value">{safeCustomers.length}</div>
-          <div className="stat-meta">Regular &amp; wholesale accounts</div>
+          <div className="stat-meta">Regular &amp; wholesale · Tap to show all</div>
         </div>
       </div>
 

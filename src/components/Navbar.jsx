@@ -205,19 +205,23 @@ export default function Navbar({
           </Link>
 
           <div className="topbar-meta">
-            <span className="status-pill pill-neutral">
-              <Calendar size={13} />
-              <span>{todayLabel}</span>
-            </span>
-            <span className="status-pill pill-success tabular">
-              <IndianRupee size={13} />
-              <span>Today: ₹{todayRevenue.toLocaleString("en-IN")}</span>
-            </span>
+            <Link to="/reports" style={{ textDecoration: "none" }}>
+              <span className="status-pill pill-neutral">
+                <Calendar size={13} />
+                <span>{todayLabel}</span>
+              </span>
+            </Link>
+            <Link to="/reports" style={{ textDecoration: "none" }}>
+              <span className="status-pill pill-success tabular">
+                <IndianRupee size={13} />
+                <span>Today: ₹{todayRevenue.toLocaleString("en-IN")}</span>
+              </span>
+            </Link>
           </div>
 
           <div className="topbar-actions">
             {lowStockCount > 0 && (
-              <Link to="/products" style={{ textDecoration: "none" }}>
+              <Link to="/products?filter=low" style={{ textDecoration: "none" }}>
                 <span className="status-pill pill-warning">
                   <AlertTriangle size={13} />
                   <span>{lowStockCount} Low Stock</span>

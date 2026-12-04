@@ -446,14 +446,18 @@ export default function ProductsPage({
         </div>
 
         <div className="products-hero-stats">
-          <div className="hero-stat-pill">
-            <span className="hero-stat-label">Catalog Items</span>
-            <span className="hero-stat-value">{safeProducts.length}</span>
-          </div>
-          <div className="hero-stat-pill">
-            <span className="hero-stat-label">Units On Hand</span>
-            <span className="hero-stat-value">{totalUnits.toLocaleString("en-IN")}</span>
-          </div>
+          <Link to="/products" className="card-link">
+            <div className="hero-stat-pill" style={{ cursor: "pointer" }}>
+              <span className="hero-stat-label">Catalog Items</span>
+              <span className="hero-stat-value">{safeProducts.length}</span>
+            </div>
+          </Link>
+          <Link to="/products" className="card-link">
+            <div className="hero-stat-pill" style={{ cursor: "pointer" }}>
+              <span className="hero-stat-label">Units On Hand</span>
+              <span className="hero-stat-value">{totalUnits.toLocaleString("en-IN")}</span>
+            </div>
+          </Link>
           <div className="hero-stat-pill">
             <span className="hero-stat-label">Stock Cost (INR)</span>
             <span className="hero-stat-value">{formatINR(stockCostValue)}</span>
@@ -462,15 +466,17 @@ export default function ProductsPage({
             <span className="hero-stat-label">Retail Value (INR)</span>
             <span className="hero-stat-value">{formatINR(retailValue)}</span>
           </div>
-          <div className="hero-stat-pill">
-            <span className="hero-stat-label">Low / Out Alerts</span>
-            <span
-              className="hero-stat-value"
-              style={{ color: lowStockCount > 0 ? "#fde68a" : "#bbf7d0" }}
-            >
-              {lowStockCount}
-            </span>
-          </div>
+          <Link to="/products?filter=low" className="card-link">
+            <div className="hero-stat-pill" style={{ cursor: "pointer" }}>
+              <span className="hero-stat-label">Low / Out Alerts</span>
+              <span
+                className="hero-stat-value"
+                style={{ color: lowStockCount > 0 ? "#fde68a" : "#bbf7d0" }}
+              >
+                {lowStockCount}
+              </span>
+            </div>
+          </Link>
         </div>
       </header>
 

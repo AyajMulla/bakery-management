@@ -170,66 +170,74 @@ export default function DashboardPage({
 
       {/* 4 KPI CARDS */}
       <div className="kpi-grid">
-        <div className="stat">
-          <div className="stat-top">
-            <h3>Today&apos;s Revenue</h3>
-            <span className="stat-icon success">
-              <IndianRupee size={18} />
-            </span>
+        <Link to="/reports" className="card-link">
+          <div className="stat clickable-card">
+            <div className="stat-top">
+              <h3>Today&apos;s Revenue</h3>
+              <span className="stat-icon success">
+                <IndianRupee size={18} />
+              </span>
+            </div>
+            <div className="stat-value">{formatINR(todayRevenue)}</div>
+            <div className="stat-meta">
+              {todaySales.length} order{todaySales.length === 1 ? "" : "s"} today · Total{" "}
+              <strong style={{ color: "var(--primary-dark)" }}>{formatINR(totalRevenue)}</strong>
+            </div>
           </div>
-          <div className="stat-value">{formatINR(todayRevenue)}</div>
-          <div className="stat-meta">
-            {todaySales.length} order{todaySales.length === 1 ? "" : "s"} today · Total{" "}
-            <strong style={{ color: "var(--primary-dark)" }}>{formatINR(totalRevenue)}</strong>
-          </div>
-        </div>
+        </Link>
 
-        <div className="stat">
-          <div className="stat-top">
-            <h3>Net Profit</h3>
-            <span className={`stat-icon ${totalProfit >= 0 ? "success" : "danger"}`}>
-              <TrendingUp size={18} />
-            </span>
+        <Link to="/reports" className="card-link">
+          <div className="stat clickable-card">
+            <div className="stat-top">
+              <h3>Net Profit</h3>
+              <span className={`stat-icon ${totalProfit >= 0 ? "success" : "danger"}`}>
+                <TrendingUp size={18} />
+              </span>
+            </div>
+            <div
+              className="stat-value"
+              style={{ color: totalProfit >= 0 ? "var(--success)" : "var(--danger)" }}
+            >
+              {formatINR(totalProfit)}
+            </div>
+            <div className="stat-meta">
+              Average margin: <strong>{marginPct}%</strong> of gross sales
+            </div>
           </div>
-          <div
-            className="stat-value"
-            style={{ color: totalProfit >= 0 ? "var(--success)" : "var(--danger)" }}
-          >
-            {formatINR(totalProfit)}
-          </div>
-          <div className="stat-meta">
-            Average margin: <strong>{marginPct}%</strong> of gross sales
-          </div>
-        </div>
+        </Link>
 
-        <div className="stat">
-          <div className="stat-top">
-            <h3>Live Stock</h3>
-            <span className="stat-icon accent">
-              <Package size={18} />
-            </span>
+        <Link to="/products" className="card-link">
+          <div className="stat clickable-card">
+            <div className="stat-top">
+              <h3>Live Stock</h3>
+              <span className="stat-icon accent">
+                <Package size={18} />
+              </span>
+            </div>
+            <div className="stat-value">{totalStock.toLocaleString("en-IN")}</div>
+            <div className="stat-meta">
+              {safeProducts.length} items ·{" "}
+              {outOfStockCount > 0 ? `${outOfStockCount} out of stock` : "All stocked"}
+            </div>
           </div>
-          <div className="stat-value">{totalStock.toLocaleString("en-IN")}</div>
-          <div className="stat-meta">
-            {safeProducts.length} items ·{" "}
-            {outOfStockCount > 0 ? `${outOfStockCount} out of stock` : "All stocked"}
-          </div>
-        </div>
+        </Link>
 
-        <div className="stat">
-          <div className="stat-top">
-            <h3>Wastage Write-Off</h3>
-            <span className="stat-icon danger">
-              <Trash2 size={18} />
-            </span>
+        <Link to="/wastage" className="card-link">
+          <div className="stat clickable-card">
+            <div className="stat-top">
+              <h3>Wastage Write-Off</h3>
+              <span className="stat-icon danger">
+                <Trash2 size={18} />
+              </span>
+            </div>
+            <div className="stat-value" style={{ color: "var(--danger)" }}>
+              {formatINR(totalWastageCost)}
+            </div>
+            <div className="stat-meta">
+              {totalWastageUnits.toLocaleString("en-IN")} units · {alertCount} stock alerts
+            </div>
           </div>
-          <div className="stat-value" style={{ color: "var(--danger)" }}>
-            {formatINR(totalWastageCost)}
-          </div>
-          <div className="stat-meta">
-            {totalWastageUnits.toLocaleString("en-IN")} units · {alertCount} stock alerts
-          </div>
-        </div>
+        </Link>
       </div>
 
       {/* ANALYTICS ROW: 7-DAY CHART + CATEGORY MIX */}
@@ -326,43 +334,49 @@ export default function DashboardPage({
               const sharePct =
                 totalRevenue > 0 ? Math.round((cat.revenue / totalRevenue) * 100) : 0;
               return (
-                <div
+                <Link
                   key={cat.category}
-                  style={{
-                    padding: "14px 16px",
-                    borderRadius: "12px",
-                    background: "var(--bg)",
-                    border: "1px solid var(--border-light)"
-                  }}
+                  to={`/products?filter=${encodeURIComponent(cat.category)}`}
+                  className="card-link"
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                    <div>
-                      <div style={{ fontWeight: 800, color: "var(--primary-dark)" }}>
-                        {cat.category}
+                  <div
+                    className="clickable-card"
+                    style={{
+                      padding: "14px 16px",
+                      borderRadius: "12px",
+                      background: "var(--bg)",
+                      border: "1px solid var(--border-light)"
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                      <div>
+                        <div style={{ fontWeight: 800, color: "var(--primary-dark)" }}>
+                          {cat.category}
+                        </div>
+                        <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                          {cat.count} products · {cat.stockUnits} units in stock
+                        </div>
                       </div>
-                      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                        {cat.count} products · {cat.stockUnits} units in stock
+                      <div style={{ textAlign: "right" }}>
+                        <div className="tabular" style={{ fontWeight: 800, color: "var(--primary-dark)" }}>
+                          {formatINR(cat.revenue)}
+                        </div>
+                        <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-light)" }}>
+                          {sharePct}% of sales
+                        </div>
                       </div>
                     </div>
-                    <div style={{ textAlign: "right" }}>
-                      <div className="tabular" style={{ fontWeight: 800, color: "var(--primary-dark)" }}>
-                        {formatINR(cat.revenue)}
-                      </div>
-                      <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-light)" }}>
-                        {sharePct}% of sales
-                      </div>
+                    <div className="cat-progress-track">
+                      <div
+                        className="cat-progress-fill"
+                        style={{
+                          width: `${Math.max(4, sharePct)}%`,
+                          background: index === 0 ? "var(--primary)" : "var(--accent)"
+                        }}
+                      />
                     </div>
                   </div>
-                  <div className="cat-progress-track">
-                    <div
-                      className="cat-progress-fill"
-                      style={{
-                        width: `${Math.max(4, sharePct)}%`,
-                        background: index === 0 ? "var(--primary)" : "var(--accent)"
-                      }}
-                    />
-                  </div>
-                </div>
+                </Link>
               );
             })}
           </div>
@@ -413,31 +427,37 @@ export default function DashboardPage({
                 const qty = Number(p.quantity) || 0;
                 const fillPct = Math.min(100, Math.max(8, (qty / LOW_STOCK_LIMIT) * 100));
                 return (
-                  <div key={`low-${p._id}`} className="alert-item">
-                    <div>
-                      <div style={{ fontWeight: 700, color: "var(--primary-dark)" }}>
-                        {p.name}
+                  <Link
+                    key={`low-${p._id}`}
+                    to="/products?filter=low"
+                    className="card-link"
+                  >
+                    <div className="alert-item clickable-card">
+                      <div>
+                        <div style={{ fontWeight: 700, color: "var(--primary-dark)" }}>
+                          {p.name}
+                        </div>
+                        <div className="stock-bar-track">
+                          <div
+                            className="stock-bar-fill"
+                            style={{
+                              width: `${qty === 0 ? 100 : fillPct}%`,
+                              background: qty === 0 ? "var(--danger)" : "var(--warning)"
+                            }}
+                          />
+                        </div>
                       </div>
-                      <div className="stock-bar-track">
-                        <div
-                          className="stock-bar-fill"
-                          style={{
-                            width: `${qty === 0 ? 100 : fillPct}%`,
-                            background: qty === 0 ? "var(--danger)" : "var(--warning)"
-                          }}
-                        />
-                      </div>
+                      <span className={`status-pill ${qty === 0 ? "pill-danger" : "pill-warning"}`}>
+                        {qty === 0 ? "Out of stock" : `${qty} left`}
+                      </span>
                     </div>
-                    <span className={`status-pill ${qty === 0 ? "pill-danger" : "pill-warning"}`}>
-                      {qty === 0 ? "Out of stock" : `${qty} left`}
-                    </span>
-                  </div>
+                  </Link>
                 );
               })}
 
               {expiringProducts.slice(0, 4).map((p) => (
                 <div key={`exp-${p._id}`} className="alert-item" style={{ flexWrap: "wrap" }}>
-                  <div>
+                  <Link to="/products?filter=expiring" className="card-link" style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700, color: "var(--primary-dark)" }}>
                       {p.name}
                     </div>
@@ -458,15 +478,17 @@ export default function DashboardPage({
                         })} · {p.quantity} in stock
                       </span>
                     </div>
-                  </div>
+                  </Link>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <span className={`status-pill ${p.daysLeft < 0 ? "pill-danger" : "pill-warning"}`}>
-                      {p.daysLeft < 0
-                        ? "Expired"
-                        : p.daysLeft === 0
-                        ? "Expires today"
-                        : `Expires in ${p.daysLeft}d`}
-                    </span>
+                    <Link to="/products?filter=expiring" className="card-link">
+                      <span className={`status-pill ${p.daysLeft < 0 ? "pill-danger" : "pill-warning"}`}>
+                        {p.daysLeft < 0
+                          ? "Expired"
+                          : p.daysLeft === 0
+                          ? "Expires today"
+                          : `Expires in ${p.daysLeft}d`}
+                      </span>
+                    </Link>
                     {p.daysLeft < 0 && Number(p.quantity) > 0 && onMoveExpiredToWastage && (
                       <button
                         type="button"
@@ -523,52 +545,58 @@ export default function DashboardPage({
           ) : (
             <div className="alert-list">
               {activityFeed.map((item) => (
-                <div key={item.id} className="alert-item">
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                      <span style={{ fontWeight: 700, color: "var(--primary-dark)" }}>
-                        {item.title}
-                      </span>
-                      <span
-                        className={`status-pill ${
-                          item.type === "sale" ? "pill-success" : "pill-danger"
-                        }`}
-                      >
-                        {item.type === "sale" ? "Sale" : "Wastage"}
-                      </span>
+                <Link
+                  key={item.id}
+                  to={item.type === "sale" ? "/reports" : "/wastage"}
+                  className="card-link"
+                >
+                  <div className="alert-item clickable-card">
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        <span style={{ fontWeight: 700, color: "var(--primary-dark)" }}>
+                          {item.title}
+                        </span>
+                        <span
+                          className={`status-pill ${
+                            item.type === "sale" ? "pill-success" : "pill-danger"
+                          }`}
+                        >
+                          {item.type === "sale" ? "Sale" : "Wastage"}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "3px" }}>
+                        {item.subtitle} ·{" "}
+                        {new Date(item.date).toLocaleDateString("en-IN", {
+                          dateStyle: "medium"
+                        })}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "3px" }}>
-                      {item.subtitle} ·{" "}
-                      {new Date(item.date).toLocaleDateString("en-IN", {
-                        dateStyle: "medium"
-                      })}
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div
-                      className="tabular"
-                      style={{
-                        fontWeight: 800,
-                        color: item.type === "sale" ? "var(--primary-dark)" : "var(--danger)"
-                      }}
-                    >
-                      {item.type === "sale" ? formatINR(item.amount) : `-${formatINR(item.amount)}`}
-                    </div>
-                    {item.type === "sale" && (
+                    <div style={{ textAlign: "right" }}>
                       <div
                         className="tabular"
                         style={{
-                          fontSize: "0.74rem",
-                          fontWeight: 700,
-                          color: item.profit >= 0 ? "var(--success)" : "var(--danger)"
+                          fontWeight: 800,
+                          color: item.type === "sale" ? "var(--primary-dark)" : "var(--danger)"
                         }}
                       >
-                        {item.profit >= 0 ? "+" : ""}
-                        {formatINR(item.profit)} profit
+                        {item.type === "sale" ? formatINR(item.amount) : `-${formatINR(item.amount)}`}
                       </div>
-                    )}
+                      {item.type === "sale" && (
+                        <div
+                          className="tabular"
+                          style={{
+                            fontSize: "0.74rem",
+                            fontWeight: 700,
+                            color: item.profit >= 0 ? "var(--success)" : "var(--danger)"
+                          }}
+                        >
+                          {item.profit >= 0 ? "+" : ""}
+                          {formatINR(item.profit)} profit
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}

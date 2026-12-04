@@ -135,36 +135,52 @@ export default function Report({
 
         <div className="page-actions">
           <div className="filter-pills">
-            <button
-              type="button"
-              className="filter-pill"
-              onClick={() => applyPreset(0)}
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              className="filter-pill"
-              onClick={() => applyPreset(6)}
-            >
-              Last 7 Days
-            </button>
-            <button
-              type="button"
-              className="filter-pill"
-              onClick={() => applyPreset(29)}
-            >
-              Last 30 Days
-            </button>
-            {(fromDate || toDate) && (
-              <button
-                type="button"
-                className="filter-pill active"
-                onClick={() => applyPreset(null)}
-              >
-                <RotateCcw size={13} /> Clear Dates
-              </button>
-            )}
+            {(() => {
+              const today = new Date();
+              const end = formatDateInput(today);
+              const d6 = new Date(today);
+              d6.setDate(today.getDate() - 6);
+              const d29 = new Date(today);
+              d29.setDate(today.getDate() - 29);
+              const isToday = fromDate === end && toDate === end;
+              const is7Days = fromDate === formatDateInput(d6) && toDate === end;
+              const is30Days = fromDate === formatDateInput(d29) && toDate === end;
+
+              return (
+                <>
+                  <button
+                    type="button"
+                    className={`filter-pill ${isToday ? "active" : ""}`}
+                    onClick={() => applyPreset(0)}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${is7Days ? "active" : ""}`}
+                    onClick={() => applyPreset(6)}
+                  >
+                    Last 7 Days
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${is30Days ? "active" : ""}`}
+                    onClick={() => applyPreset(29)}
+                  >
+                    Last 30 Days
+                  </button>
+                  {(fromDate || toDate) && (
+                    <button
+                      type="button"
+                      className="filter-pill"
+                      onClick={() => applyPreset(null)}
+                    >
+                      <RotateCcw size={13} /> Clear Dates
+                    </button>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           <button
