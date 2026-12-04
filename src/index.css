@@ -1215,6 +1215,17 @@ button.danger {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  transition: background-color var(--tr-fast), border-color var(--tr-fast), transform var(--tr-fast);
+}
+
+.hero-stat-pill.is-clickable {
+  cursor: pointer;
+}
+
+.hero-stat-pill.is-clickable:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.34);
+  transform: translateY(-2px);
 }
 
 .hero-stat-label {

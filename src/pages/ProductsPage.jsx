@@ -446,28 +446,50 @@ export default function ProductsPage({
         </div>
 
         <div className="products-hero-stats">
-          <Link to="/products" className="card-link">
-            <div className="hero-stat-pill" style={{ cursor: "pointer" }}>
+          <Link
+            to="/products"
+            className="card-link"
+            onClick={() => {
+              document.getElementById("product-catalog")?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
+            <div className="hero-stat-pill is-clickable">
               <span className="hero-stat-label">Catalog Items</span>
               <span className="hero-stat-value">{safeProducts.length}</span>
             </div>
           </Link>
-          <Link to="/products" className="card-link">
-            <div className="hero-stat-pill" style={{ cursor: "pointer" }}>
+          <Link
+            to="/products?sort=stock-low"
+            className="card-link"
+            onClick={() => {
+              document.getElementById("product-catalog")?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
+            <div className="hero-stat-pill is-clickable">
               <span className="hero-stat-label">Units On Hand</span>
               <span className="hero-stat-value">{totalUnits.toLocaleString("en-IN")}</span>
             </div>
           </Link>
-          <div className="hero-stat-pill">
-            <span className="hero-stat-label">Stock Cost (INR)</span>
-            <span className="hero-stat-value">{formatINR(stockCostValue)}</span>
-          </div>
-          <div className="hero-stat-pill">
-            <span className="hero-stat-label">Retail Value (INR)</span>
-            <span className="hero-stat-value">{formatINR(retailValue)}</span>
-          </div>
-          <Link to="/products?filter=low" className="card-link">
-            <div className="hero-stat-pill" style={{ cursor: "pointer" }}>
+          <Link to="/wastage" className="card-link">
+            <div className="hero-stat-pill is-clickable">
+              <span className="hero-stat-label">Stock Cost (INR)</span>
+              <span className="hero-stat-value">{formatINR(stockCostValue)}</span>
+            </div>
+          </Link>
+          <Link to="/reports" className="card-link">
+            <div className="hero-stat-pill is-clickable">
+              <span className="hero-stat-label">Retail Value (INR)</span>
+              <span className="hero-stat-value">{formatINR(retailValue)}</span>
+            </div>
+          </Link>
+          <Link
+            to="/products?filter=low"
+            className="card-link"
+            onClick={() => {
+              document.getElementById("product-catalog")?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
+            <div className="hero-stat-pill is-clickable">
               <span className="hero-stat-label">Low / Out Alerts</span>
               <span
                 className="hero-stat-value"

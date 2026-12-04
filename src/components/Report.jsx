@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   Calendar,
@@ -31,8 +32,19 @@ export default function Report({
   setToDate,
   onDeleteSale
 }) {
-  const [search, setSearch] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [page, setPage] = useState(1);
+
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    setPage(1);
+    if (value.trim()) {
+      setSearchParams({ search: value.trim() });
+    } else {
+      setSearchParams({});
+    }
+  };
 
   const filteredSales = useMemo(() => {
     const safeSales = Array.isArray(sales) ? sales : [];
@@ -263,10 +275,7 @@ export default function Report({
               className="search-input"
               placeholder="Search sold product..."
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => handleSearchChange(e.target.value)}
             />
           </div>
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Edit3,
   Trash2,
@@ -55,18 +55,33 @@ export default function ProductTable({
   const [editId, setEditId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
-  const [sortBy, setSortBy] = useState("newest");
   const [expandedIds, setExpandedIds] = useState({});
 
   const urlFilter = searchParams.get("filter");
   const activeFilter = FILTERS.some((f) => f.id === urlFilter) ? urlFilter : "all";
 
+  const urlSort = searchParams.get("sort");
+  const validSorts = ["newest", "name", "stock-low", "revenue-high", "expiry"];
+  const sortBy = validSorts.includes(urlSort) ? urlSort : "newest";
+
   const setActiveFilter = (filterId) => {
+    const next = new URLSearchParams(searchParams);
     if (filterId === "all") {
-      setSearchParams({});
+      next.delete("filter");
     } else {
-      setSearchParams({ filter: filterId });
+      next.set("filter", filterId);
     }
+    setSearchParams(next);
+  };
+
+  const setSortBy = (nextSort) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextSort === "newest") {
+      next.delete("sort");
+    } else {
+      next.set("sort", nextSort);
+    }
+    setSearchParams(next);
   };
 
   const getExpiryStatus = (expiryDate) => {
@@ -206,7 +221,7 @@ export default function ProductTable({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+    <div id="product-catalog" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
       {/* TOOLBAR CARD */}
       <div className="card" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
@@ -387,9 +402,13 @@ export default function ProductTable({
                 {/* QUICK SELL BAR (ALWAYS ACCESSIBLE) */}
                 <div className="product-card-sell-row">
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                    <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontWeight: 600 }}>
-                      {p.soldQty || 0} sold
-                    </span>
+                    <Link
+                      to={`/reports?search=${encodeURIComponent(p.name)}`}
+                      style={{ fontSize: "0.78rem", color: "var(--primary)", fontWeight: 700, textDecoration: "none" }}
+                      title="View sales report for this product"
+                    >
+                      {p.soldQty || 0} sold →
+                    </Link>
                     {onAddToBill && !isOutOfStock && (
                       <button
                         type="button"
