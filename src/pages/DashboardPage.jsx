@@ -43,11 +43,15 @@ function formatINR(amount) {
 export default function DashboardPage({
   products = [],
   sales = [],
-  wastage = []
+  wastage = [],
+  khataCustomers = [],
+  onMoveExpiredToWastage
 }) {
   const safeProducts = Array.isArray(products) ? products : [];
   const safeSales = Array.isArray(sales) ? sales : [];
   const safeWastage = Array.isArray(wastage) ? wastage : [];
+  const safeKhata = Array.isArray(khataCustomers) ? khataCustomers : [];
+  const pendingKhata = safeKhata.reduce((sum, c) => sum + Number(c.balance || 0), 0);
 
   const todayKey = toLocalDateKey(new Date());
 
@@ -155,10 +159,10 @@ export default function DashboardPage({
               <span>Quick Sell / Stock</span>
             </button>
           </Link>
-          <Link to="/wastage" style={{ textDecoration: "none" }}>
+          <Link to="/khata" style={{ textDecoration: "none" }}>
             <button type="button" className="secondary">
-              <Trash2 size={16} />
-              <span>Log Wastage</span>
+              <IndianRupee size={16} />
+              <span>Khata ({formatINR(pendingKhata)})</span>
             </button>
           </Link>
         </div>
@@ -432,7 +436,7 @@ export default function DashboardPage({
               })}
 
               {expiringProducts.slice(0, 4).map((p) => (
-                <div key={`exp-${p._id}`} className="alert-item">
+                <div key={`exp-${p._id}`} className="alert-item" style={{ flexWrap: "wrap" }}>
                   <div>
                     <div style={{ fontWeight: 700, color: "var(--primary-dark)" }}>
                       {p.name}
@@ -451,17 +455,30 @@ export default function DashboardPage({
                       <span>
                         {new Date(p.expiryDate).toLocaleDateString("en-IN", {
                           dateStyle: "medium"
-                        })}
+                        })} · {p.quantity} in stock
                       </span>
                     </div>
                   </div>
-                  <span className={`status-pill ${p.daysLeft < 0 ? "pill-danger" : "pill-warning"}`}>
-                    {p.daysLeft < 0
-                      ? "Expired"
-                      : p.daysLeft === 0
-                      ? "Expires today"
-                      : `Expires in ${p.daysLeft}d`}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span className={`status-pill ${p.daysLeft < 0 ? "pill-danger" : "pill-warning"}`}>
+                      {p.daysLeft < 0
+                        ? "Expired"
+                        : p.daysLeft === 0
+                        ? "Expires today"
+                        : `Expires in ${p.daysLeft}d`}
+                    </span>
+                    {p.daysLeft < 0 && Number(p.quantity) > 0 && onMoveExpiredToWastage && (
+                      <button
+                        type="button"
+                        className="manage-btn danger-soft"
+                        onClick={() => onMoveExpiredToWastage(p)}
+                        style={{ width: "auto", height: "30px", padding: "0 10px", fontSize: "0.74rem", gap: "4px" }}
+                      >
+                        <Trash2 size={12} />
+                        <span>Move to Wastage</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

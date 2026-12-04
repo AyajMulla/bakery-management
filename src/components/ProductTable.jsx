@@ -45,6 +45,7 @@ export default function ProductTable({
   sales = [],
   cartQtyById = {},
   onAddToBill,
+  onMoveExpiredToWastage,
   onSell,
   onUpdate,
   onDelete
@@ -59,13 +60,14 @@ export default function ProductTable({
   const getExpiryStatus = (expiryDate) => {
     const diffDays = getDaysUntilExpiry(expiryDate);
     if (diffDays === null) return null;
-    if (diffDays < 0) return { label: "Expired", pillClass: "pill-danger", urgent: true };
-    if (diffDays === 0) return { label: "Expires today", pillClass: "pill-warning", urgent: true };
-    if (diffDays <= 3) return { label: `Exp in ${diffDays}d`, pillClass: "pill-warning", urgent: true };
+    if (diffDays < 0) return { label: "Expired", pillClass: "pill-danger", urgent: true, isExpired: true };
+    if (diffDays === 0) return { label: "Expires today", pillClass: "pill-warning", urgent: true, isExpired: false };
+    if (diffDays <= 3) return { label: `Exp in ${diffDays}d`, pillClass: "pill-warning", urgent: true, isExpired: false };
     return {
       label: new Date(expiryDate).toLocaleDateString("en-IN", { dateStyle: "medium" }),
       pillClass: "pill-neutral",
-      urgent: false
+      urgent: false,
+      isExpired: false
     };
   };
 
@@ -86,9 +88,10 @@ export default function ProductTable({
     const safeProducts = Array.isArray(products) ? products : [];
 
     const filtered = safeProducts.filter((p) => {
-      const matchesSearch = p.name
-        ?.toLowerCase()
-        .includes(searchTerm.toLowerCase());
+      const term = searchTerm.toLowerCase();
+      const matchesSearch =
+        p.name?.toLowerCase().includes(term) ||
+        p.barcode?.toLowerCase().includes(term);
       if (!matchesSearch) return false;
 
       if (activeFilter === "Bakery") return p.category === "Bakery";
@@ -389,6 +392,18 @@ export default function ProductTable({
                         </span>
                       </button>
                     )}
+                    {expiryStatus?.isExpired && !isOutOfStock && onMoveExpiredToWastage && (
+                      <button
+                        type="button"
+                        className="manage-btn danger-soft"
+                        onClick={() => onMoveExpiredToWastage(p)}
+                        style={{ width: "auto", height: "34px", padding: "0 10px", fontSize: "0.76rem", gap: "5px" }}
+                        title="Move remaining expired stock to wastage"
+                      >
+                        <Trash2 size={13} />
+                        <span>Move to Wastage</span>
+                      </button>
+                    )}
                   </div>
                   <SellProduct product={p} onSell={onSell} />
                 </div>
@@ -459,16 +474,29 @@ export default function ProductTable({
                           </div>
                         </div>
 
-                        <div className="field">
-                          <label className="field-label">Expiry Date</label>
-                          <input
-                            type="date"
-                            className="table-input"
-                            value={editForm.expiryDate ? editForm.expiryDate.split("T")[0] : ""}
-                            onChange={(e) =>
-                              setEditForm({ ...editForm, expiryDate: e.target.value })
-                            }
-                          />
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                          <div className="field">
+                            <label className="field-label">Expiry Date</label>
+                            <input
+                              type="date"
+                              className="table-input"
+                              value={editForm.expiryDate ? editForm.expiryDate.split("T")[0] : ""}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, expiryDate: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="field">
+                            <label className="field-label">Barcode</label>
+                            <input
+                              className="table-input"
+                              placeholder="Optional barcode"
+                              value={editForm.barcode || ""}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, barcode: e.target.value })
+                              }
+                            />
+                          </div>
                         </div>
 
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "4px" }}>
@@ -536,6 +564,12 @@ export default function ProductTable({
                               {expiryStatus ? expiryStatus.label : "No expiry"}
                             </span>
                           </div>
+                          {p.barcode && (
+                            <div className="product-metric-box" style={{ gridColumn: "1 / -1" }}>
+                              <span className="product-metric-label">Barcode</span>
+                              <span className="product-metric-val">{p.barcode}</span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="product-card-actions">

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Plus,
   X,
@@ -8,11 +9,16 @@ import {
   MessageCircle,
   Copy,
   CheckCircle,
-  RotateCcw
+  RotateCcw,
+  Camera,
+  Printer,
+  BookOpen
 } from "lucide-react";
 import toast from "react-hot-toast";
 import AddProduct from "../components/AddProduct";
 import ProductTable from "../components/ProductTable";
+import BarcodeScannerModal from "../components/BarcodeScannerModal";
+import { printThermalReceipt } from "../utils/printThermalReceipt";
 
 function formatINR(amount) {
   return `₹${Number(amount || 0).toLocaleString("en-IN", {
@@ -29,6 +35,9 @@ function buildReceiptText(receipt) {
   const lines = [
     "*Taj Enterprises - Bakery & Beverages*",
     receipt.customerName ? `Customer: ${receipt.customerName}` : null,
+    receipt.khataCustomerName
+      ? `Payment: Added to Khata (${receipt.khataCustomerName})`
+      : "Payment: Paid",
     `Date: ${dateStr}`,
     "--------------------------------",
     ...receipt.items.map(
@@ -38,7 +47,7 @@ function buildReceiptText(receipt) {
         ).toLocaleString("en-IN")}`
     ),
     "--------------------------------",
-    `*Total Paid: ₹${Number(receipt.billTotal).toLocaleString("en-IN")}*`,
+    `*Total: ₹${Number(receipt.billTotal).toLocaleString("en-IN")}*`,
     "Thank you for visiting Taj Enterprises!"
   ].filter(Boolean);
 
@@ -59,24 +68,35 @@ export default function ProductsPage({
   products = [],
   sales = [],
   lastSale = null,
+  khataCustomers = [],
   onAdd,
   onSell,
   onCheckout,
+  onAddKhataTx,
+  onMoveExpiredToWastage,
   onDeleteSale,
   onUpdate,
   onDelete
 }) {
   const [showAddForm, setShowAddForm] = useState(false);
   const [showBillPanel, setShowBillPanel] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [barcodeInput, setBarcodeInput] = useState("");
   const [cartQtyById, setCartQtyById] = useState({});
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [paymentMode, setPaymentMode] = useState("paid"); // "paid" | "khata"
+  const [khataCustomerId, setKhataCustomerId] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [completedReceipt, setCompletedReceipt] = useState(null);
 
   const safeProducts = useMemo(
     () => (Array.isArray(products) ? products : []),
     [products]
+  );
+  const safeKhata = useMemo(
+    () => (Array.isArray(khataCustomers) ? khataCustomers : []),
+    [khataCustomers]
   );
 
   const totalUnits = safeProducts.reduce((sum, p) => sum + (Number(p.quantity) || 0), 0);
@@ -140,6 +160,23 @@ export default function ProductsPage({
     toast.success(`Added ${product.name} to bill`);
   };
 
+  const handleBarcodeLookup = (code) => {
+    const cleaned = String(code || "").trim().toLowerCase();
+    if (!cleaned) return;
+
+    const match = safeProducts.find(
+      (p) => p.barcode && p.barcode.trim().toLowerCase() === cleaned
+    );
+
+    if (!match) {
+      toast.error(`No product found with barcode "${code}"`);
+      return;
+    }
+
+    handleAddToBill(match);
+    setBarcodeInput("");
+  };
+
   const updateCartItemQty = (productId, nextQty, maxStock) => {
     if (nextQty <= 0) {
       setCartQtyById((prev) => {
@@ -159,10 +196,17 @@ export default function ProductsPage({
     setCartQtyById({});
     setCustomerName("");
     setCustomerPhone("");
+    setPaymentMode("paid");
+    setKhataCustomerId("");
   };
 
   const handleCompleteCheckout = async () => {
     if (cartItems.length === 0 || isCheckingOut) return;
+
+    if (paymentMode === "khata" && !khataCustomerId) {
+      toast.error("Select a Khata customer or switch to Paid Now");
+      return;
+    }
 
     setIsCheckingOut(true);
     try {
@@ -173,14 +217,30 @@ export default function ProductsPage({
 
       const result = await onCheckout(payloadItems);
       if (result) {
+        let khataCustomer = null;
+        if (paymentMode === "khata" && khataCustomerId && onAddKhataTx) {
+          const itemSummary = cartItems
+            .map((i) => `${i.name} x${i.qty}`)
+            .join(", ");
+          khataCustomer = safeKhata.find((c) => c._id === khataCustomerId);
+          await onAddKhataTx(khataCustomerId, {
+            type: "credit",
+            amount: result.billTotal ?? billTotal,
+            note: `Bill: ${itemSummary}`
+          });
+        }
+
         setCompletedReceipt({
           items: cartItems,
           billTotal: result.billTotal ?? billTotal,
-          customerName: customerName.trim(),
-          customerPhone: customerPhone.trim(),
+          customerName: khataCustomer?.name || customerName.trim(),
+          customerPhone: khataCustomer?.phone || customerPhone.trim(),
+          khataCustomerName: khataCustomer?.name || "",
           createdAt: new Date().toISOString()
         });
         setCartQtyById({});
+        setPaymentMode("paid");
+        setKhataCustomerId("");
         setShowBillPanel(true);
       }
     } finally {
@@ -195,6 +255,14 @@ export default function ProductsPage({
       toast.success("Receipt copied to clipboard");
     } catch {
       toast.error("Could not copy receipt");
+    }
+  };
+
+  const handlePrintReceipt = (width) => {
+    if (!completedReceipt) return;
+    const ok = printThermalReceipt(completedReceipt, width);
+    if (!ok) {
+      toast.error("Allow popups to print thermal receipt");
     }
   };
 
@@ -213,6 +281,7 @@ export default function ProductsPage({
       "Name",
       "Category",
       "Capacity",
+      "Barcode",
       "Stock Quantity",
       "Sold Qty",
       "Buying Price (INR)",
@@ -224,6 +293,7 @@ export default function ProductsPage({
       `"${String(p.name || "").replace(/"/g, '""')}"`,
       p.category || "",
       p.capacity || 0,
+      p.barcode || "",
       p.quantity || 0,
       p.soldQty || 0,
       p.buyingPrice || 0,
@@ -261,11 +331,24 @@ export default function ProductsPage({
             </span>
             <h2 className="products-hero-title">Products Catalog</h2>
             <p className="products-hero-sub">
-              Use Quick Sell for single items or + Bill for multi-item customer receipts.
+              Scan barcodes, build multi-item bills, print 58mm/80mm receipts, or move expired items to wastage.
             </p>
           </div>
 
           <div className="page-actions">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              style={{
+                background: "rgba(255, 255, 255, 0.14)",
+                color: "#ffffff",
+                border: "1px solid rgba(255, 255, 255, 0.24)"
+              }}
+            >
+              <Camera size={16} />
+              <span>Scan Barcode</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setShowBillPanel((prev) => !prev)}
@@ -340,6 +423,43 @@ export default function ProductsPage({
         </div>
       </header>
 
+      {/* QUICK USB / MANUAL BARCODE INPUT BAR */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleBarcodeLookup(barcodeInput);
+        }}
+        className="card"
+        style={{
+          padding: "12px 16px",
+          display: "flex",
+          gap: "10px",
+          alignItems: "center",
+          flexWrap: "wrap"
+        }}
+      >
+        <input
+          type="text"
+          placeholder="Scan with USB scanner or enter barcode + press Enter to add to bill..."
+          value={barcodeInput}
+          onChange={(e) => setBarcodeInput(e.target.value)}
+          style={{ flex: "1 1 240px" }}
+        />
+        <div style={{ display: "flex", gap: "8px" }}>
+          <button type="submit" className="secondary">
+            Add by Barcode
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setScannerOpen(true)}
+          >
+            <Camera size={16} />
+            <span>Camera</span>
+          </button>
+        </div>
+      </form>
+
       {/* UNDO LAST SALE QUICK BANNER */}
       {lastSale && onDeleteSale && (
         <div
@@ -381,7 +501,7 @@ export default function ProductsPage({
           <div className="section-head">
             <h3 className="section-title">
               <ShoppingCart size={18} color="var(--primary)" />
-              <span>Counter Bill &amp; WhatsApp Receipt</span>
+              <span>Counter Bill, Print &amp; WhatsApp Receipt</span>
             </h3>
             <button
               type="button"
@@ -405,11 +525,16 @@ export default function ProductsPage({
                 border: "1px solid var(--success-border)"
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--success)", fontWeight: 800 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", color: "var(--success)", fontWeight: 800, flexWrap: "wrap" }}>
                 <CheckCircle size={20} />
                 <span>
                   Sale Recorded · Total {formatINR(completedReceipt.billTotal)}
                 </span>
+                {completedReceipt.khataCustomerName && (
+                  <span className="status-pill pill-warning">
+                    Added to Khata: {completedReceipt.khataCustomerName}
+                  </span>
+                )}
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "0.88rem" }}>
@@ -428,7 +553,25 @@ export default function ProductsPage({
                 ))}
               </div>
 
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => handlePrintReceipt("58mm")}
+                >
+                  <Printer size={15} />
+                  <span>Print 58mm</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => handlePrintReceipt("80mm")}
+                >
+                  <Printer size={15} />
+                  <span>Print 80mm</span>
+                </button>
+
                 <a
                   href={whatsappHref}
                   target="_blank"
@@ -437,13 +580,13 @@ export default function ProductsPage({
                 >
                   <button type="button" className="success">
                     <MessageCircle size={16} />
-                    <span>Send WhatsApp Receipt</span>
+                    <span>WhatsApp Receipt</span>
                   </button>
                 </a>
 
                 <button type="button" className="secondary" onClick={handleCopyReceipt}>
                   <Copy size={15} />
-                  <span>Copy Receipt</span>
+                  <span>Copy</span>
                 </button>
 
                 <button
@@ -455,7 +598,7 @@ export default function ProductsPage({
                     setCustomerPhone("");
                   }}
                 >
-                  Start New Bill
+                  New Bill
                 </button>
               </div>
             </div>
@@ -465,7 +608,7 @@ export default function ProductsPage({
                 Your bill cart is empty
               </p>
               <p style={{ fontSize: "0.86rem", marginTop: "4px" }}>
-                Tap <strong>+ Bill</strong> on any bakery or drink card below to build a multi-item bill.
+                Tap <strong>+ Bill</strong> on any product card or scan a barcode above.
               </p>
             </div>
           ) : (
@@ -538,31 +681,80 @@ export default function ProductsPage({
                 ))}
               </div>
 
-              <div className="form-grid">
-                <div className="field">
-                  <label className="field-label" htmlFor="bill-customer-name">
-                    Customer Name (Optional)
-                  </label>
-                  <input
-                    id="bill-customer-name"
-                    placeholder="e.g. Rahul Sharma"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="bill-customer-phone">
-                    WhatsApp Number (Optional)
-                  </label>
-                  <input
-                    id="bill-customer-phone"
-                    type="tel"
-                    placeholder="10-digit mobile for receipt"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                  />
+              {/* PAYMENT MODE: PAID NOW VS KHATA */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                <span className="field-label">Payment Mode</span>
+                <div className="filter-pills">
+                  <button
+                    type="button"
+                    className={`filter-pill ${paymentMode === "paid" ? "active" : ""}`}
+                    onClick={() => setPaymentMode("paid")}
+                  >
+                    Paid Now (Cash / UPI)
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${paymentMode === "khata" ? "active" : ""}`}
+                    onClick={() => setPaymentMode("khata")}
+                  >
+                    <BookOpen size={13} /> Add to Khata (Udhaar)
+                  </button>
                 </div>
               </div>
+
+              {paymentMode === "khata" ? (
+                <div className="field">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label className="field-label" htmlFor="bill-khata-customer">
+                      Select Khata Customer
+                    </label>
+                    <Link
+                      to="/khata"
+                      style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--accent)", textDecoration: "none" }}
+                    >
+                      + Manage Khata Customers
+                    </Link>
+                  </div>
+                  <select
+                    id="bill-khata-customer"
+                    value={khataCustomerId}
+                    onChange={(e) => setKhataCustomerId(e.target.value)}
+                  >
+                    <option value="">Choose customer...</option>
+                    {safeKhata.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.name} (Current due: {formatINR(c.balance)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="form-grid">
+                  <div className="field">
+                    <label className="field-label" htmlFor="bill-customer-name">
+                      Customer Name (Optional)
+                    </label>
+                    <input
+                      id="bill-customer-name"
+                      placeholder="e.g. Rahul Sharma"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="bill-customer-phone">
+                      WhatsApp Number (Optional)
+                    </label>
+                    <input
+                      id="bill-customer-phone"
+                      type="tel"
+                      placeholder="10-digit mobile for receipt"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
 
               <div
                 style={{
@@ -601,6 +793,8 @@ export default function ProductsPage({
                     <span>
                       {isCheckingOut
                         ? "Processing..."
+                        : paymentMode === "khata"
+                        ? `Save to Khata · ${formatINR(billTotal)}`
                         : `Complete Bill · ${formatINR(billTotal)}`}
                     </span>
                   </button>
@@ -623,10 +817,22 @@ export default function ProductsPage({
         sales={sales}
         cartQtyById={cartQtyById}
         onAddToBill={handleAddToBill}
+        onMoveExpiredToWastage={onMoveExpiredToWastage}
         onSell={onSell}
         onUpdate={onUpdate}
         onDelete={onDelete}
       />
+
+      {scannerOpen && (
+        <BarcodeScannerModal
+          title="Scan Barcode to Add to Bill"
+          onDetected={(code) => {
+            setScannerOpen(false);
+            handleBarcodeLookup(code);
+          }}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
     </div>
   );
 }

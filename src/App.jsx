@@ -12,6 +12,7 @@ import WastagePage from "./pages/WastagePage";
 import LoginPage from "./pages/LoginPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import UsersPage from "./pages/UsersPage";
+import KhataPage from "./pages/KhataPage";
 
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import ProtectedRoute from "./auth/ProtectedRoute";
@@ -22,6 +23,7 @@ function AppContent({ isAuthenticated }) {
   const [products, setProducts] = useState([]);
   const [sales, setSales] = useState([]);
   const [wastage, setWastage] = useState([]);
+  const [khataCustomers, setKhataCustomers] = useState([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastSale, setLastSale] = useState(null);
 
@@ -30,19 +32,21 @@ function AppContent({ isAuthenticated }) {
   const [toDate, setToDate] = useState("");
 
   /* =========================
-     FETCH PRODUCTS + SALES
+     FETCH PRODUCTS + SALES + WASTAGE + KHATA
   ========================= */
   const loadAllData = useCallback(async ({ showSuccessToast = false } = {}) => {
     try {
-      const [productsRes, salesRes, wastageRes] = await Promise.all([
+      const [productsRes, salesRes, wastageRes, khataRes] = await Promise.all([
         api.get("/products"),
         api.get("/sales"),
-        api.get("/wastage")
+        api.get("/wastage"),
+        api.get("/khata").catch(() => ({ data: [] }))
       ]);
 
       setProducts(productsRes.data);
       setSales(salesRes.data);
       setWastage(wastageRes.data);
+      setKhataCustomers(Array.isArray(khataRes.data) ? khataRes.data : []);
       if (showSuccessToast) {
         toast.success("Data synced");
       }
@@ -257,6 +261,72 @@ function AppContent({ isAuthenticated }) {
     }
   };
 
+  /* =========================
+     1-TAP MOVE EXPIRED TO WASTAGE
+  ========================= */
+  const handleMoveExpiredToWastage = async (product) => {
+    const qty = Number(product?.quantity) || 0;
+    if (!product?._id || qty <= 0) {
+      toast.error("No remaining stock to move to wastage");
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Move all ${qty} expired unit(s) of "${product.name}" to Wastage?`
+      )
+    ) {
+      return;
+    }
+
+    await handleLogWastage(product._id, qty, "Expired");
+  };
+
+  /* =========================
+     KHATA (UDHAAR) HANDLERS
+  ========================= */
+  const handleCreateKhataCustomer = async (payload) => {
+    try {
+      const res = await api.post("/khata", payload);
+      setKhataCustomers((prev) => [res.data, ...prev]);
+      toast.success(`Added ${res.data.name} to Khata`);
+      return res.data;
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to add Khata customer");
+      return null;
+    }
+  };
+
+  const handleKhataTransaction = async (customerId, payload) => {
+    try {
+      const res = await api.post(`/khata/${customerId}/transaction`, payload);
+      setKhataCustomers((prev) =>
+        prev.map((c) => (c._id === customerId ? res.data : c))
+      );
+      toast.success(
+        payload.type === "credit"
+          ? `Added ₹${Number(payload.amount).toLocaleString("en-IN")} Udhaar`
+          : `Recorded ₹${Number(payload.amount).toLocaleString("en-IN")} payment`
+      );
+      return res.data;
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Khata update failed");
+      return null;
+    }
+  };
+
+  const handleDeleteKhataCustomer = async (id) => {
+    if (!window.confirm("Remove this customer from Khata?")) return;
+
+    try {
+      await api.delete(`/khata/${id}`);
+      setKhataCustomers((prev) => prev.filter((c) => c._id !== id));
+      toast.success("Khata customer removed");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete customer");
+    }
+  };
+
   return (
     <Routes>
           {/* ================= PUBLIC ================= */}
@@ -271,14 +341,17 @@ function AppContent({ isAuthenticated }) {
             path="/products"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
+                <Navbar products={products} sales={sales} khataCustomers={khataCustomers} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <ProductsPage
                     products={products}
                     sales={sales}
                     lastSale={lastSale}
+                    khataCustomers={khataCustomers}
                     onAdd={handleAddProduct}
                     onSell={handleSellProduct}
                     onCheckout={handleCheckoutBill}
+                    onAddKhataTx={handleKhataTransaction}
+                    onMoveExpiredToWastage={handleMoveExpiredToWastage}
                     onDeleteSale={handleDeleteSale}
                     onUpdate={handleUpdateProduct}
                     onDelete={handleDeleteProduct}
@@ -293,11 +366,13 @@ function AppContent({ isAuthenticated }) {
             path="/"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
+                <Navbar products={products} sales={sales} khataCustomers={khataCustomers} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <DashboardPage
                     products={products}
                     sales={sales}
                     wastage={wastage}
+                    khataCustomers={khataCustomers}
+                    onMoveExpiredToWastage={handleMoveExpiredToWastage}
                   />
                 </Navbar>
               </ProtectedRoute>
@@ -309,7 +384,7 @@ function AppContent({ isAuthenticated }) {
             path="/reports"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
+                <Navbar products={products} sales={sales} khataCustomers={khataCustomers} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <ReportsPage
                     sales={sales}
                     fromDate={fromDate}
@@ -327,7 +402,7 @@ function AppContent({ isAuthenticated }) {
             path="/wastage"
             element={
                <ProtectedRoute>
-                 <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
+                 <Navbar products={products} sales={sales} khataCustomers={khataCustomers} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                    <WastagePage
                      products={products}
                      wastage={wastage}
@@ -338,12 +413,28 @@ function AppContent({ isAuthenticated }) {
                </ProtectedRoute>
             }
           />
+          {/* ================= KHATA / CREDIT ================= */}
+          <Route
+            path="/khata"
+            element={
+              <ProtectedRoute>
+                <Navbar products={products} sales={sales} khataCustomers={khataCustomers} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
+                  <KhataPage
+                    customers={khataCustomers}
+                    onCreateCustomer={handleCreateKhataCustomer}
+                    onRecordTransaction={handleKhataTransaction}
+                    onDeleteCustomer={handleDeleteKhataCustomer}
+                  />
+                </Navbar>
+              </ProtectedRoute>
+            }
+          />
           {/* ================= OWNERS & TEAM ================= */}
           <Route
             path="/users"
             element={
               <ProtectedRoute>
-                <Navbar products={products} sales={sales} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
+                <Navbar products={products} sales={sales} khataCustomers={khataCustomers} onRefresh={handleRefreshData} isRefreshing={isRefreshing}>
                   <UsersPage />
                 </Navbar>
               </ProtectedRoute>

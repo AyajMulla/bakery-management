@@ -1,6 +1,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Camera } from "lucide-react";
+import BarcodeScannerModal from "./BarcodeScannerModal";
 
 const COLD_DRINK_SIZES = [
   "100 ml",
@@ -26,8 +27,10 @@ export default function AddProduct({ onAdd, onCancel }) {
     quantity: "",
     buyingPrice: "",
     sellingPrice: "",
-    expiryDate: ""
+    expiryDate: "",
+    barcode: ""
   });
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -61,7 +64,8 @@ export default function AddProduct({ onAdd, onCancel }) {
       buyingPrice: Number(form.buyingPrice),
       sellingPrice: Number(form.sellingPrice),
       soldQty: 0,
-      expiryDate: form.expiryDate || undefined
+      expiryDate: form.expiryDate || undefined,
+      barcode: form.barcode.trim()
     });
 
     setForm({
@@ -71,7 +75,8 @@ export default function AddProduct({ onAdd, onCancel }) {
       quantity: "",
       buyingPrice: "",
       sellingPrice: "",
-      expiryDate: ""
+      expiryDate: "",
+      barcode: ""
     });
   };
 
@@ -218,6 +223,29 @@ export default function AddProduct({ onAdd, onCancel }) {
           />
         </div>
 
+        <div className="field">
+          <label className="field-label" htmlFor="add-barcode">Barcode (Optional)</label>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              id="add-barcode"
+              name="barcode"
+              placeholder="Scan or type barcode"
+              value={form.barcode}
+              onChange={handleChange}
+            />
+            <button
+              type="button"
+              className="secondary icon-btn"
+              style={{ width: "44px", height: "44px", flexShrink: 0 }}
+              onClick={() => setScannerOpen(true)}
+              title="Scan barcode with camera"
+              aria-label="Scan barcode with camera"
+            >
+              <Camera size={17} />
+            </button>
+          </div>
+        </div>
+
         <div
           style={{
             gridColumn: "1 / -1",
@@ -255,6 +283,18 @@ export default function AddProduct({ onAdd, onCancel }) {
           </div>
         </div>
       </form>
+
+      {scannerOpen && (
+        <BarcodeScannerModal
+          title="Scan Product Barcode"
+          onDetected={(code) => {
+            setForm((prev) => ({ ...prev, barcode: code }));
+            setScannerOpen(false);
+            toast.success(`Barcode set: ${code}`);
+          }}
+          onClose={() => setScannerOpen(false)}
+        />
+      )}
     </div>
   );
 }

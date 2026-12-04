@@ -12,14 +12,16 @@ import {
   IndianRupee,
   Users,
   RefreshCw,
-  Smartphone
+  Smartphone,
+  BookOpen
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import toast from "react-hot-toast";
 
 const OPERATIONS_LINKS = [
   { to: "/", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard, end: true },
-  { to: "/products", label: "Products & POS", shortLabel: "Products", icon: Package }
+  { to: "/products", label: "Products & POS", shortLabel: "Products", icon: Package },
+  { to: "/khata", label: "Khata / Credit", shortLabel: "Khata", icon: BookOpen }
 ];
 
 const ANALYTICS_LINKS = [
@@ -28,11 +30,18 @@ const ANALYTICS_LINKS = [
   { to: "/users", label: "Owners & Team", shortLabel: "Owners", icon: Users }
 ];
 
-const ALL_MOBILE_LINKS = [...OPERATIONS_LINKS, ...ANALYTICS_LINKS];
+const ALL_MOBILE_LINKS = [
+  OPERATIONS_LINKS[0],
+  OPERATIONS_LINKS[1],
+  OPERATIONS_LINKS[2],
+  ANALYTICS_LINKS[0],
+  ANALYTICS_LINKS[1]
+];
 
 export default function Navbar({
   products = [],
   sales = [],
+  khataCustomers = [],
   onRefresh,
   isRefreshing = false,
   children
@@ -69,10 +78,12 @@ export default function Navbar({
 
   const safeProducts = Array.isArray(products) ? products : [];
   const safeSales = Array.isArray(sales) ? sales : [];
+  const safeKhata = Array.isArray(khataCustomers) ? khataCustomers : [];
 
   const lowStockCount = safeProducts.filter(
     (p) => (Number(p.quantity) || 0) <= 5
   ).length;
+  const dueKhataCount = safeKhata.filter((c) => Number(c.balance || 0) > 0).length;
 
   const todayKey = new Date().toISOString().split("T")[0];
   const todayRevenue = safeSales
@@ -125,6 +136,9 @@ export default function Navbar({
                   </span>
                   {item.to === "/products" && lowStockCount > 0 && (
                     <span className="sidebar-badge">{lowStockCount}</span>
+                  )}
+                  {item.to === "/khata" && dueKhataCount > 0 && (
+                    <span className="sidebar-badge">{dueKhataCount}</span>
                   )}
                 </NavLink>
               );
@@ -241,6 +255,16 @@ export default function Navbar({
                 />
               </button>
             )}
+
+            <Link
+              to="/users"
+              className="ghost icon-btn mobile-logout-btn"
+              title="Owners & Team"
+              aria-label="Owners & Team"
+              style={{ textDecoration: "none" }}
+            >
+              <Users size={17} />
+            </Link>
 
             <button
               type="button"
