@@ -80,8 +80,8 @@ function AppContent({ isAuthenticated }) {
       const res = await api.post("/products", product);
       setProducts((prev) => [...prev, res.data]);
       toast.success("Product added");
-    } catch {
-      toast.error("Add failed");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Add failed");
     }
   };
 
@@ -186,8 +186,8 @@ function AppContent({ isAuthenticated }) {
       );
 
       toast.success("Product updated");
-    } catch {
-      toast.error("Update failed");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Update failed");
     }
   };
 
@@ -203,8 +203,8 @@ function AppContent({ isAuthenticated }) {
         prev.filter((p) => p._id !== id)
       );
       toast.success("Product deleted");
-    } catch {
-      toast.error("Delete failed");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Delete failed");
     }
   };
 
