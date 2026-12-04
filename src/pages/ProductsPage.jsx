@@ -15,6 +15,7 @@ import {
   BookOpen
 } from "lucide-react";
 import toast from "react-hot-toast";
+import api from "../api/api";
 import AddProduct from "../components/AddProduct";
 import ProductTable from "../components/ProductTable";
 import BarcodeScannerModal from "../components/BarcodeScannerModal";
@@ -79,6 +80,8 @@ export default function ProductsPage({
   onDelete
 }) {
   const [showAddForm, setShowAddForm] = useState(false);
+  const [prefillProduct, setPrefillProduct] = useState(null);
+  const [prefillKey, setPrefillKey] = useState(0);
   const [showBillPanel, setShowBillPanel] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [barcodeInput, setBarcodeInput] = useState("");
@@ -160,21 +163,59 @@ export default function ProductsPage({
     toast.success(`Added ${product.name} to bill`);
   };
 
-  const handleBarcodeLookup = (code) => {
-    const cleaned = String(code || "").trim().toLowerCase();
+  const handleBarcodeLookup = async (code) => {
+    const rawCode = String(code || "").trim();
+    const cleaned = rawCode.toLowerCase();
     if (!cleaned) return;
 
     const match = safeProducts.find(
       (p) => p.barcode && p.barcode.trim().toLowerCase() === cleaned
     );
 
-    if (!match) {
-      toast.error(`No product found with barcode "${code}"`);
+    if (match) {
+      handleAddToBill(match);
+      setBarcodeInput("");
       return;
     }
 
-    handleAddToBill(match);
+    // New barcode not in catalog yet -> look up online & open pre-filled Add Product form
     setBarcodeInput("");
+    const loadingToast = toast.loading(`Looking up barcode ${rawCode}...`);
+    try {
+      const res = await api.get(`/products/barcode/${encodeURIComponent(rawCode)}`);
+      if (res.data?.foundInStore && res.data?.product) {
+        toast.dismiss(loadingToast);
+        handleAddToBill(res.data.product);
+        return;
+      }
+
+      const suggestion = res.data?.suggestion || { barcode: rawCode };
+      setPrefillProduct({
+        barcode: rawCode,
+        name: suggestion.name || "",
+        category: suggestion.category || "",
+        capacity: suggestion.capacity || ""
+      });
+      setPrefillKey((k) => k + 1);
+      setShowAddForm(true);
+      toast.dismiss(loadingToast);
+
+      if (res.data?.foundExternal && suggestion.name) {
+        toast.success(`Found "${suggestion.name}"! Enter stock & ₹ prices to save.`);
+      } else {
+        toast(`New barcode ${rawCode} — enter product name, stock & ₹ prices.`, {
+          icon: "🏷️"
+        });
+      }
+    } catch {
+      toast.dismiss(loadingToast);
+      setPrefillProduct({ barcode: rawCode });
+      setPrefillKey((k) => k + 1);
+      setShowAddForm(true);
+      toast(`New barcode ${rawCode} — enter product details below.`, {
+        icon: "🏷️"
+      });
+    }
   };
 
   const updateCartItemQty = (productId, nextQty, maxStock) => {
@@ -268,6 +309,7 @@ export default function ProductsPage({
 
   const handleAdd = async (product) => {
     await onAdd(product);
+    setPrefillProduct(null);
     setShowAddForm(false);
   };
 
@@ -381,7 +423,16 @@ export default function ProductsPage({
 
             <button
               type="button"
-              onClick={() => setShowAddForm((prev) => !prev)}
+              onClick={() => {
+                if (showAddForm) {
+                  setShowAddForm(false);
+                  setPrefillProduct(null);
+                } else {
+                  setPrefillProduct(null);
+                  setPrefillKey((k) => k + 1);
+                  setShowAddForm(true);
+                }
+              }}
               style={{
                 background: "#ffffff",
                 color: "var(--primary-dark)",
@@ -807,8 +858,13 @@ export default function ProductsPage({
 
       {showAddForm && (
         <AddProduct
+          key={prefillKey}
+          initialData={prefillProduct}
           onAdd={handleAdd}
-          onCancel={() => setShowAddForm(false)}
+          onCancel={() => {
+            setShowAddForm(false);
+            setPrefillProduct(null);
+          }}
         />
       )}
 

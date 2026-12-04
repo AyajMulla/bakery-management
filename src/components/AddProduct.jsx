@@ -1,17 +1,24 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { Plus, X, Camera } from "lucide-react";
+import api from "../api/api";
 import BarcodeScannerModal from "./BarcodeScannerModal";
 
 const COLD_DRINK_SIZES = [
   "100 ml",
+  "150 ml",
+  "180 ml",
   "200 ml",
   "250 ml",
   "300 ml",
+  "330 ml",
+  "350 ml",
+  "400 ml",
   "500 ml",
   "600 ml",
   "750 ml",
   "1000 ml",
+  "1250 ml",
   "1500 ml",
   "1750 ml",
   "2000 ml",
@@ -19,18 +26,27 @@ const COLD_DRINK_SIZES = [
   "2500 ml"
 ];
 
-export default function AddProduct({ onAdd, onCancel }) {
-  const [form, setForm] = useState({
-    name: "",
-    category: "",
-    capacity: "",
+function formatCapacityForForm(category, rawCap) {
+  if (!rawCap) return "";
+  const num = Number(rawCap);
+  if (isNaN(num) || num <= 0) return "";
+  if (category === "Cold Drink") return `${num} ml`;
+  return String(num);
+}
+
+export default function AddProduct({ onAdd, onCancel, initialData = null }) {
+  const [form, setForm] = useState(() => ({
+    name: initialData?.name || "",
+    category: initialData?.category || "",
+    capacity: formatCapacityForForm(initialData?.category, initialData?.capacity),
     quantity: "",
     buyingPrice: "",
     sellingPrice: "",
     expiryDate: "",
-    barcode: ""
-  });
+    barcode: initialData?.barcode || ""
+  }));
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -39,6 +55,40 @@ export default function AddProduct({ onAdd, onCancel }) {
       setForm({ ...form, category: value, capacity: "" });
     } else {
       setForm({ ...form, [name]: value });
+    }
+  };
+
+  const handleScannedBarcode = async (code) => {
+    setScannerOpen(false);
+    setForm((prev) => ({ ...prev, barcode: code }));
+    setLookingUp(true);
+
+    try {
+      const res = await api.get(`/products/barcode/${encodeURIComponent(code)}`);
+      if (res.data?.foundInStore) {
+        toast.error(`Already in catalog: ${res.data.product?.name}`);
+        return;
+      }
+
+      const sug = res.data?.suggestion;
+      if (res.data?.foundExternal && sug?.name) {
+        setForm((prev) => ({
+          ...prev,
+          barcode: code,
+          name: prev.name || sug.name || "",
+          category: prev.category || sug.category || "",
+          capacity:
+            prev.capacity ||
+            formatCapacityForForm(prev.category || sug.category, sug.capacity)
+        }));
+        toast.success(`Found: ${sug.name}`);
+      } else {
+        toast.success(`Barcode ${code} set — enter product name`);
+      }
+    } catch {
+      toast.success(`Barcode set: ${code}`);
+    } finally {
+      setLookingUp(false);
     }
   };
 
@@ -86,6 +136,13 @@ export default function AddProduct({ onAdd, onCancel }) {
   const unitProfit = sell - buy;
   const marginPct = buy > 0 ? Math.round((unitProfit / buy) * 100) : 0;
 
+  const drinkOptions =
+    form.category === "Cold Drink" &&
+    form.capacity &&
+    !COLD_DRINK_SIZES.includes(form.capacity)
+      ? [form.capacity, ...COLD_DRINK_SIZES]
+      : COLD_DRINK_SIZES;
+
   return (
     <div className="card" style={{ animation: "fadeIn 0.25s ease-out" }}>
       <div className="section-head">
@@ -95,7 +152,9 @@ export default function AddProduct({ onAdd, onCancel }) {
             <span>Add New Product</span>
           </h3>
           <p style={{ fontSize: "0.84rem", marginTop: "3px" }}>
-            Enter item details and pricing to add it to your catalog.
+            {lookingUp
+              ? "Looking up product details from barcode..."
+              : "Scan a barcode to auto-fill details, or enter manually."}
           </p>
         </div>
 
@@ -145,7 +204,7 @@ export default function AddProduct({ onAdd, onCancel }) {
               required
             >
               <option value="">Select Size</option>
-              {COLD_DRINK_SIZES.map((size) => (
+              {drinkOptions.map((size) => (
                 <option key={size} value={size}>{size}</option>
               ))}
             </select>
@@ -287,11 +346,7 @@ export default function AddProduct({ onAdd, onCancel }) {
       {scannerOpen && (
         <BarcodeScannerModal
           title="Scan Product Barcode"
-          onDetected={(code) => {
-            setForm((prev) => ({ ...prev, barcode: code }));
-            setScannerOpen(false);
-            toast.success(`Barcode set: ${code}`);
-          }}
+          onDetected={handleScannedBarcode}
           onClose={() => setScannerOpen(false)}
         />
       )}
