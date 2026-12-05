@@ -540,10 +540,12 @@ export default function ProductTable({
                             />
                           </div>
                           <div className="field">
-                            <label className="field-label">Unit Barcode</label>
+                            <label className="field-label">
+                              {editForm.category === "Cold Drink" ? "Unit Barcode" : "Barcode"}
+                            </label>
                             <input
                               className="table-input"
-                              placeholder="Optional unit barcode"
+                              placeholder="Optional barcode"
                               value={editForm.barcode || ""}
                               onChange={(e) =>
                                 setEditForm({ ...editForm, barcode: e.target.value })
@@ -552,31 +554,35 @@ export default function ProductTable({
                           </div>
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                          <div className="field">
-                            <label className="field-label">Units / Pack</label>
-                            <input
-                              type="number"
-                              min="1"
-                              className="table-input"
-                              value={editForm.unitsPerPack ?? 1}
-                              onChange={(e) =>
-                                setEditForm({ ...editForm, unitsPerPack: e.target.value })
-                              }
-                            />
+                        {(editForm.category === "Cold Drink" ||
+                          Number(editForm.unitsPerPack) > 1 ||
+                          editForm.packBarcode) && (
+                          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                            <div className="field">
+                              <label className="field-label">Units / Pack</label>
+                              <input
+                                type="number"
+                                min="1"
+                                className="table-input"
+                                value={editForm.unitsPerPack ?? 1}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, unitsPerPack: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div className="field">
+                              <label className="field-label">Pack Barcode</label>
+                              <input
+                                className="table-input"
+                                placeholder="Outer case/pack barcode"
+                                value={editForm.packBarcode || ""}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, packBarcode: e.target.value })
+                                }
+                              />
+                            </div>
                           </div>
-                          <div className="field">
-                            <label className="field-label">Pack Barcode</label>
-                            <input
-                              className="table-input"
-                              placeholder="Outer case/pack barcode"
-                              value={editForm.packBarcode || ""}
-                              onChange={(e) =>
-                                setEditForm({ ...editForm, packBarcode: e.target.value })
-                              }
-                            />
-                          </div>
-                        </div>
+                        )}
 
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "4px" }}>
                           <button
