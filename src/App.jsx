@@ -209,6 +209,30 @@ function AppContent({ isAuthenticated }) {
   };
 
   /* =========================
+     LINK BARCODE TO EXISTING PRODUCT
+  ========================= */
+  const handleLinkBarcode = async (productId, barcode, mode = "unit") => {
+    try {
+      const res = await api.post(`/products/${productId}/link-barcode`, {
+        barcode,
+        mode
+      });
+      setProducts((prev) =>
+        prev.map((p) => (p._id === productId ? res.data : p))
+      );
+      toast.success(
+        mode === "pack"
+          ? `Linked pack barcode to ${res.data.name}`
+          : `Linked bottle barcode to ${res.data.name}`
+      );
+      return res.data;
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to link barcode");
+      return null;
+    }
+  };
+
+  /* =========================
      LOG WASTAGE
   ========================= */
   const handleLogWastage = async (productId, quantity, reason) => {
@@ -357,6 +381,7 @@ function AppContent({ isAuthenticated }) {
                     onCheckout={handleCheckoutBill}
                     onAddKhataTx={handleKhataTransaction}
                     onMoveExpiredToWastage={handleMoveExpiredToWastage}
+                    onLinkBarcode={handleLinkBarcode}
                     onDeleteSale={handleDeleteSale}
                     onUpdate={handleUpdateProduct}
                     onDelete={handleDeleteProduct}

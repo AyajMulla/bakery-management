@@ -118,7 +118,10 @@ export default function ProductTable({
       const term = searchTerm.toLowerCase();
       const matchesSearch =
         p.name?.toLowerCase().includes(term) ||
-        p.barcode?.toLowerCase().includes(term);
+        p.barcode?.toLowerCase().includes(term) ||
+        p.packBarcode?.toLowerCase().includes(term) ||
+        (Array.isArray(p.extraBarcodes) &&
+          p.extraBarcodes.some((code) => code?.toLowerCase().includes(term)));
       if (!matchesSearch) return false;
 
       if (activeFilter === "Bakery") return p.category === "Bakery";
@@ -196,6 +199,8 @@ export default function ProductTable({
       quantity: Number(editForm.quantity),
       buyingPrice: Number(editForm.buyingPrice),
       sellingPrice: Number(editForm.sellingPrice),
+      unitsPerPack: Math.max(1, Number(editForm.unitsPerPack) || 1),
+      packBarcode: editForm.packBarcode ? String(editForm.packBarcode).trim() : "",
       expiryDate: editForm.expiryDate || undefined
     });
     setEditId(null);
@@ -333,6 +338,9 @@ export default function ProductTable({
             const isExpanded = !!expandedIds[p._id];
             const isEditing = editId === p._id;
             const qty = Number(p.quantity) || 0;
+            const unitsPerPack = Math.max(1, Number(p.unitsPerPack) || 1);
+            const fullPacks = unitsPerPack > 1 ? Math.floor(qty / unitsPerPack) : 0;
+            const extraBarcodes = Array.isArray(p.extraBarcodes) ? p.extraBarcodes : [];
             const isOutOfStock = qty <= 0;
             const isLowStock = qty > 0 && qty <= 5;
             const expiryStatus = getExpiryStatus(p.expiryDate);
@@ -395,7 +403,9 @@ export default function ProductTable({
                         : "pill-success"
                     }`}
                   >
-                    {isOutOfStock ? "Out of stock" : `${qty} in stock`}
+                    {isOutOfStock
+                      ? "Out of stock"
+                      : `${qty} in stock${unitsPerPack > 1 ? ` · ${fullPacks}p × ${unitsPerPack}` : ""}`}
                   </span>
                 </div>
 
@@ -413,14 +423,26 @@ export default function ProductTable({
                       <button
                         type="button"
                         className="secondary"
-                        onClick={() => onAddToBill(p)}
+                        onClick={() => onAddToBill(p, 1)}
                         style={{ height: "34px", padding: "0 10px", fontSize: "0.78rem", borderRadius: "9px" }}
-                        title="Add to multi-item customer bill"
+                        title="Add 1 unit to multi-item customer bill"
                       >
                         <ShoppingCart size={13} />
                         <span>
                           {cartQtyById[p._id] ? `+ Bill (${cartQtyById[p._id]})` : "+ Bill"}
                         </span>
+                      </button>
+                    )}
+                    {onAddToBill && unitsPerPack > 1 && qty >= unitsPerPack && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => onAddToBill(p, unitsPerPack)}
+                        style={{ height: "34px", padding: "0 10px", fontSize: "0.78rem", borderRadius: "9px" }}
+                        title={`Add 1 full pack (${unitsPerPack} units) to customer bill`}
+                      >
+                        <ShoppingCart size={13} />
+                        <span>+ Pack ({unitsPerPack})</span>
                       </button>
                     )}
                     {expiryStatus?.isExpired && !isOutOfStock && onMoveExpiredToWastage && (
@@ -518,13 +540,39 @@ export default function ProductTable({
                             />
                           </div>
                           <div className="field">
-                            <label className="field-label">Barcode</label>
+                            <label className="field-label">Unit Barcode</label>
                             <input
                               className="table-input"
-                              placeholder="Optional barcode"
+                              placeholder="Optional unit barcode"
                               value={editForm.barcode || ""}
                               onChange={(e) =>
                                 setEditForm({ ...editForm, barcode: e.target.value })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                          <div className="field">
+                            <label className="field-label">Units / Pack</label>
+                            <input
+                              type="number"
+                              min="1"
+                              className="table-input"
+                              value={editForm.unitsPerPack ?? 1}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, unitsPerPack: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="field">
+                            <label className="field-label">Pack Barcode</label>
+                            <input
+                              className="table-input"
+                              placeholder="Outer case/pack barcode"
+                              value={editForm.packBarcode || ""}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, packBarcode: e.target.value })
                               }
                             />
                           </div>
@@ -595,10 +643,34 @@ export default function ProductTable({
                               {expiryStatus ? expiryStatus.label : "No expiry"}
                             </span>
                           </div>
+                          {unitsPerPack > 1 && (
+                            <div className="product-metric-box">
+                              <span className="product-metric-label">Pack Size</span>
+                              <span className="product-metric-val">
+                                {unitsPerPack} / pack ({fullPacks} full{qty % unitsPerPack ? ` + ${qty % unitsPerPack} loose` : ""})
+                              </span>
+                            </div>
+                          )}
+                          {p.packBarcode && (
+                            <div className="product-metric-box">
+                              <span className="product-metric-label">Pack Barcode</span>
+                              <span className="product-metric-val">{p.packBarcode}</span>
+                            </div>
+                          )}
                           {p.barcode && (
                             <div className="product-metric-box" style={{ gridColumn: "1 / -1" }}>
-                              <span className="product-metric-label">Barcode</span>
+                              <span className="product-metric-label">Unit Barcode</span>
                               <span className="product-metric-val">{p.barcode}</span>
+                            </div>
+                          )}
+                          {extraBarcodes.length > 0 && (
+                            <div className="product-metric-box" style={{ gridColumn: "1 / -1" }}>
+                              <span className="product-metric-label">
+                                Linked Bottle Barcodes ({extraBarcodes.length})
+                              </span>
+                              <span className="product-metric-val" style={{ fontSize: "0.8rem", wordBreak: "break-all" }}>
+                                {extraBarcodes.join(", ")}
+                              </span>
                             </div>
                           )}
                         </div>
@@ -607,12 +679,18 @@ export default function ProductTable({
                           <button
                             type="button"
                             className="secondary"
-                            onClick={() => handleQuickRestock(p, 10)}
+                            onClick={() => handleQuickRestock(p, unitsPerPack > 1 ? unitsPerPack : 10)}
                             style={{ padding: "8px 12px", fontSize: "0.82rem" }}
-                            title="Add 10 units to stock"
+                            title={
+                              unitsPerPack > 1
+                                ? `Add 1 pack (${unitsPerPack} units) to stock`
+                                : "Add 10 units to stock"
+                            }
                           >
                             <PlusCircle size={15} />
-                            <span>Restock +10</span>
+                            <span>
+                              {unitsPerPack > 1 ? `Restock +1 Pack (+${unitsPerPack})` : "Restock +10"}
+                            </span>
                           </button>
 
                           <div style={{ display: "inline-flex", gap: "8px" }}>

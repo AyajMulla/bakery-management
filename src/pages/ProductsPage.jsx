@@ -12,7 +12,8 @@ import {
   RotateCcw,
   Camera,
   Printer,
-  BookOpen
+  BookOpen,
+  Link2
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api/api";
@@ -75,6 +76,7 @@ export default function ProductsPage({
   onCheckout,
   onAddKhataTx,
   onMoveExpiredToWastage,
+  onLinkBarcode,
   onDeleteSale,
   onUpdate,
   onDelete
@@ -82,6 +84,8 @@ export default function ProductsPage({
   const [showAddForm, setShowAddForm] = useState(false);
   const [prefillProduct, setPrefillProduct] = useState(null);
   const [prefillKey, setPrefillKey] = useState(0);
+  const [linkDraft, setLinkDraft] = useState(null); // { barcode, productId, mode }
+  const [linkingBarcode, setLinkingBarcode] = useState(false);
   const [showBillPanel, setShowBillPanel] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [barcodeInput, setBarcodeInput] = useState("");
@@ -143,24 +147,36 @@ export default function ProductsPage({
   );
   const billCount = cartItems.reduce((sum, item) => sum + item.qty, 0);
 
-  const handleAddToBill = (product) => {
+  const handleAddToBill = (product, qtyToAdd = 1) => {
     const maxStock = Number(product.quantity) || 0;
     if (maxStock <= 0) {
       toast.error(`${product.name} is out of stock`);
       return;
     }
 
+    const addCount = Math.max(1, Number(qtyToAdd) || 1);
+    let blocked = false;
     setCartQtyById((prev) => {
       const current = prev[product._id] || 0;
-      if (current >= maxStock) {
-        toast.error(`Only ${maxStock} in stock for ${product.name}`);
+      if (current + addCount > maxStock) {
+        blocked = true;
         return prev;
       }
-      return { ...prev, [product._id]: current + 1 };
+      return { ...prev, [product._id]: current + addCount };
     });
+
+    if (blocked) {
+      toast.error(`Only ${maxStock} in stock for ${product.name}`);
+      return;
+    }
+
     setCompletedReceipt(null);
     setShowBillPanel(true);
-    toast.success(`Added ${product.name} to bill`);
+    toast.success(
+      addCount > 1
+        ? `Added ${addCount} × ${product.name} (1 pack) to bill`
+        : `Added ${product.name} to bill`
+    );
   };
 
   const handleBarcodeLookup = async (code) => {
@@ -169,23 +185,35 @@ export default function ProductsPage({
     if (!cleaned) return;
 
     const match = safeProducts.find(
-      (p) => p.barcode && p.barcode.trim().toLowerCase() === cleaned
+      (p) =>
+        p.barcode?.trim().toLowerCase() === cleaned ||
+        p.packBarcode?.trim().toLowerCase() === cleaned ||
+        (Array.isArray(p.extraBarcodes) &&
+          p.extraBarcodes.some((b) => b.trim().toLowerCase() === cleaned))
     );
 
     if (match) {
-      handleAddToBill(match);
+      const isPackScan = match.packBarcode?.trim().toLowerCase() === cleaned;
+      const qtyToAdd = isPackScan
+        ? Math.max(1, Number(match.unitsPerPack) || 1)
+        : 1;
+      handleAddToBill(match, qtyToAdd);
       setBarcodeInput("");
       return;
     }
 
-    // New barcode not in catalog yet -> look up online & open pre-filled Add Product form
+    // New barcode not in catalog yet -> look up online & let user either link to existing pack OR create new product
     setBarcodeInput("");
     const loadingToast = toast.loading(`Looking up barcode ${rawCode}...`);
     try {
       const res = await api.get(`/products/barcode/${encodeURIComponent(rawCode)}`);
       if (res.data?.foundInStore && res.data?.product) {
         toast.dismiss(loadingToast);
-        handleAddToBill(res.data.product);
+        const qtyToAdd =
+          res.data.matchType === "pack"
+            ? Math.max(1, Number(res.data.product.unitsPerPack) || 1)
+            : 1;
+        handleAddToBill(res.data.product, qtyToAdd);
         return;
       }
 
@@ -197,13 +225,18 @@ export default function ProductsPage({
         capacity: suggestion.capacity || ""
       });
       setPrefillKey((k) => k + 1);
+      setLinkDraft({
+        barcode: rawCode,
+        productId: safeProducts[0]?._id || "",
+        mode: "unit"
+      });
       setShowAddForm(true);
       toast.dismiss(loadingToast);
 
       if (res.data?.foundExternal && suggestion.name) {
-        toast.success(`Found "${suggestion.name}"! Enter stock & ₹ prices to save.`);
+        toast.success(`Found "${suggestion.name}"! Save as new product or link to an existing pack.`);
       } else {
-        toast(`New barcode ${rawCode} — enter product name, stock & ₹ prices.`, {
+        toast(`New barcode ${rawCode} — create product below or link to an existing pack.`, {
           icon: "🏷️"
         });
       }
@@ -211,10 +244,43 @@ export default function ProductsPage({
       toast.dismiss(loadingToast);
       setPrefillProduct({ barcode: rawCode });
       setPrefillKey((k) => k + 1);
+      setLinkDraft({
+        barcode: rawCode,
+        productId: safeProducts[0]?._id || "",
+        mode: "unit"
+      });
       setShowAddForm(true);
-      toast(`New barcode ${rawCode} — enter product details below.`, {
+      toast(`New barcode ${rawCode} — create product below or link to an existing pack.`, {
         icon: "🏷️"
       });
+    }
+  };
+
+  const handleLinkAndBill = async (e) => {
+    e.preventDefault();
+    if (!linkDraft?.productId || !linkDraft?.barcode || !onLinkBarcode || linkingBarcode) {
+      return;
+    }
+
+    setLinkingBarcode(true);
+    try {
+      const updated = await onLinkBarcode(
+        linkDraft.productId,
+        linkDraft.barcode,
+        linkDraft.mode
+      );
+      if (updated) {
+        const qtyToAdd =
+          linkDraft.mode === "pack"
+            ? Math.max(1, Number(updated.unitsPerPack) || 1)
+            : 1;
+        handleAddToBill(updated, qtyToAdd);
+        setLinkDraft(null);
+        setShowAddForm(false);
+        setPrefillProduct(null);
+      }
+    } finally {
+      setLinkingBarcode(false);
     }
   };
 
@@ -310,6 +376,7 @@ export default function ProductsPage({
   const handleAdd = async (product) => {
     await onAdd(product);
     setPrefillProduct(null);
+    setLinkDraft(null);
     setShowAddForm(false);
   };
 
@@ -538,6 +605,89 @@ export default function ProductsPage({
           </button>
         </div>
       </form>
+
+      {/* LINK BARCODE TO EXISTING PACK / PRODUCT BANNER */}
+      {linkDraft && safeProducts.length > 0 && (
+        <form
+          onSubmit={handleLinkAndBill}
+          className="card"
+          style={{
+            padding: "16px 18px",
+            background: "var(--accent-soft)",
+            borderColor: "var(--accent-border)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "12px"
+          }}
+        >
+          <div className="section-head" style={{ marginBottom: 0 }}>
+            <h3 className="section-title" style={{ fontSize: "0.96rem" }}>
+              <Link2 size={17} color="var(--accent)" />
+              <span>
+                Link Barcode <code>{linkDraft.barcode}</code> to an Existing Pack / Product
+              </span>
+            </h3>
+            <button
+              type="button"
+              className="ghost icon-btn"
+              onClick={() => setLinkDraft(null)}
+              aria-label="Dismiss link banner"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <p style={{ fontSize: "0.82rem", color: "var(--text-light)" }}>
+            Have a pack of 12 different cold-drink bottles under one item? Link this bottle&apos;s barcode to that product so future scans deduct from its stock automatically—or scroll down to create a separate product.
+          </p>
+
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "flex-end" }}>
+            <div className="field" style={{ flex: "2 1 200px" }}>
+              <label className="field-label" htmlFor="link-product-select">
+                Existing Product
+              </label>
+              <select
+                id="link-product-select"
+                value={linkDraft.productId}
+                onChange={(e) =>
+                  setLinkDraft((prev) => ({ ...prev, productId: e.target.value }))
+                }
+              >
+                {safeProducts.map((p) => (
+                  <option key={p._id} value={p._id}>
+                    {p.name} ({p.quantity} in stock)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field" style={{ flex: "1 1 160px" }}>
+              <label className="field-label" htmlFor="link-mode-select">
+                Scan Represents
+              </label>
+              <select
+                id="link-mode-select"
+                value={linkDraft.mode}
+                onChange={(e) =>
+                  setLinkDraft((prev) => ({ ...prev, mode: e.target.value }))
+                }
+              >
+                <option value="unit">1 Single Bottle / Item</option>
+                <option value="pack">1 Full Pack (Pack Barcode)</option>
+              </select>
+            </div>
+
+            <button
+              type="submit"
+              className="primary"
+              disabled={linkingBarcode}
+            >
+              <Link2 size={15} />
+              <span>{linkingBarcode ? "Linking..." : "Link & Add to Bill"}</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* UNDO LAST SALE QUICK BANNER */}
       {lastSale && onDeleteSale && (

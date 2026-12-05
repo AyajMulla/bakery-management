@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Plus, X, Camera } from "lucide-react";
+import { Plus, X, Camera, Layers } from "lucide-react";
 import api from "../api/api";
 import BarcodeScannerModal from "./BarcodeScannerModal";
 
@@ -43,23 +43,75 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
     buyingPrice: "",
     sellingPrice: "",
     expiryDate: "",
-    barcode: initialData?.barcode || ""
+    barcode: initialData?.barcode || "",
+    unitsPerPack: initialData?.category === "Cold Drink" ? "12" : "1",
+    packBarcode: ""
   }));
-  const [scannerOpen, setScannerOpen] = useState(false);
+
+  const [packCount, setPackCount] = useState("");
+  const [packBuyingCost, setPackBuyingCost] = useState("");
+  const [scanTarget, setScanTarget] = useState(null); // "unit" | "pack" | null
   const [lookingUp, setLookingUp] = useState(false);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
 
     if (name === "category") {
-      setForm({ ...form, category: value, capacity: "" });
+      setForm({
+        ...form,
+        category: value,
+        capacity: "",
+        unitsPerPack: value === "Cold Drink" ? "12" : "1"
+      });
+    } else if (name === "unitsPerPack") {
+      const perPack = Number(value) || 0;
+      const packs = Number(packCount) || 0;
+      const packCost = Number(packBuyingCost) || 0;
+      setForm((prev) => ({
+        ...prev,
+        unitsPerPack: value,
+        quantity: packs > 0 && perPack > 0 ? String(packs * perPack) : prev.quantity,
+        buyingPrice:
+          packCost > 0 && perPack > 0
+            ? (packCost / perPack).toFixed(2)
+            : prev.buyingPrice
+      }));
     } else {
       setForm({ ...form, [name]: value });
     }
   };
 
+  const handlePackCountChange = (val) => {
+    setPackCount(val);
+    const packs = Number(val);
+    const perPack = Math.max(1, Number(form.unitsPerPack) || 1);
+    if (!isNaN(packs) && packs > 0) {
+      setForm((prev) => ({ ...prev, quantity: String(packs * perPack) }));
+    }
+  };
+
+  const handlePackCostChange = (val) => {
+    setPackBuyingCost(val);
+    const totalCost = Number(val);
+    const perPack = Math.max(1, Number(form.unitsPerPack) || 1);
+    if (!isNaN(totalCost) && totalCost > 0) {
+      setForm((prev) => ({
+        ...prev,
+        buyingPrice: (totalCost / perPack).toFixed(2)
+      }));
+    }
+  };
+
   const handleScannedBarcode = async (code) => {
-    setScannerOpen(false);
+    const target = scanTarget;
+    setScanTarget(null);
+
+    if (target === "pack") {
+      setForm((prev) => ({ ...prev, packBarcode: code }));
+      toast.success(`Pack barcode set: ${code}`);
+      return;
+    }
+
     setForm((prev) => ({ ...prev, barcode: code }));
     setLookingUp(true);
 
@@ -77,13 +129,17 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
           barcode: code,
           name: prev.name || sug.name || "",
           category: prev.category || sug.category || "",
+          unitsPerPack:
+            (prev.category || sug.category) === "Cold Drink" && prev.unitsPerPack === "1"
+              ? "12"
+              : prev.unitsPerPack,
           capacity:
             prev.capacity ||
             formatCapacityForForm(prev.category || sug.category, sug.capacity)
         }));
         toast.success(`Found: ${sug.name}`);
       } else {
-        toast.success(`Barcode ${code} set — enter product name`);
+        toast.success(`Bottle barcode ${code} set — enter product name`);
       }
     } catch {
       toast.success(`Barcode set: ${code}`);
@@ -115,7 +171,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
       sellingPrice: Number(form.sellingPrice),
       soldQty: 0,
       expiryDate: form.expiryDate || undefined,
-      barcode: form.barcode.trim()
+      barcode: form.barcode.trim(),
+      unitsPerPack: Math.max(1, Number(form.unitsPerPack) || 1),
+      packBarcode: form.packBarcode.trim()
     });
 
     setForm({
@@ -126,13 +184,21 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
       buyingPrice: "",
       sellingPrice: "",
       expiryDate: "",
-      barcode: ""
+      barcode: "",
+      unitsPerPack: "1",
+      packBarcode: ""
     });
+    setPackCount("");
+    setPackBuyingCost("");
   };
 
   const buy = Number(form.buyingPrice);
   const sell = Number(form.sellingPrice);
-  const hasMargin = form.buyingPrice !== "" && form.sellingPrice !== "" && !isNaN(buy) && !isNaN(sell);
+  const hasMargin =
+    form.buyingPrice !== "" &&
+    form.sellingPrice !== "" &&
+    !isNaN(buy) &&
+    !isNaN(sell);
   const unitProfit = sell - buy;
   const marginPct = buy > 0 ? Math.round((unitProfit / buy) * 100) : 0;
 
@@ -154,12 +220,17 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
           <p style={{ fontSize: "0.84rem", marginTop: "3px" }}>
             {lookingUp
               ? "Looking up product details from barcode..."
-              : "Scan a barcode to auto-fill details, or enter manually."}
+              : "Supports single units or wholesale packs (e.g. 1 pack = 12 bottles)."}
           </p>
         </div>
 
         {onCancel && (
-          <button type="button" className="ghost icon-btn" onClick={onCancel} aria-label="Close">
+          <button
+            type="button"
+            className="ghost icon-btn"
+            onClick={onCancel}
+            aria-label="Close"
+          >
             <X size={18} />
           </button>
         )}
@@ -167,11 +238,13 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
 
       <form onSubmit={handleSubmit} className="form-grid">
         <div className="field">
-          <label className="field-label" htmlFor="add-name">Product Name</label>
+          <label className="field-label" htmlFor="add-name">
+            Product Name
+          </label>
           <input
             id="add-name"
             name="name"
-            placeholder="e.g. Butter Croissant"
+            placeholder="e.g. Sprite 500ml / Mixed Cold Drinks"
             value={form.name}
             onChange={handleChange}
             required
@@ -179,7 +252,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         </div>
 
         <div className="field">
-          <label className="field-label" htmlFor="add-category">Category</label>
+          <label className="field-label" htmlFor="add-category">
+            Category
+          </label>
           <select
             id="add-category"
             name="category"
@@ -195,7 +270,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
 
         {form.category === "Cold Drink" && (
           <div className="field">
-            <label className="field-label" htmlFor="add-drink-cap">Bottle / Can Size</label>
+            <label className="field-label" htmlFor="add-drink-cap">
+              Bottle / Can Size
+            </label>
             <select
               id="add-drink-cap"
               name="capacity"
@@ -205,7 +282,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
             >
               <option value="">Select Size</option>
               {drinkOptions.map((size) => (
-                <option key={size} value={size}>{size}</option>
+                <option key={size} value={size}>
+                  {size}
+                </option>
               ))}
             </select>
           </div>
@@ -213,7 +292,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
 
         {form.category === "Bakery" && (
           <div className="field">
-            <label className="field-label" htmlFor="add-bakery-cap">Weight (grams)</label>
+            <label className="field-label" htmlFor="add-bakery-cap">
+              Weight (grams)
+            </label>
             <input
               id="add-bakery-cap"
               type="number"
@@ -227,8 +308,69 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
           </div>
         )}
 
+        {/* PACK CALCULATOR BOX */}
+        <div
+          style={{
+            gridColumn: "1 / -1",
+            padding: "12px 14px",
+            borderRadius: "12px",
+            background: "var(--bg)",
+            border: "1px solid var(--border-light)",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+            gap: "12px"
+          }}
+        >
+          <div className="field">
+            <label className="field-label" htmlFor="add-per-pack">
+              <Layers size={12} style={{ marginRight: "4px" }} />
+              Bottles / Units per Pack
+            </label>
+            <input
+              id="add-per-pack"
+              type="number"
+              min="1"
+              name="unitsPerPack"
+              placeholder="e.g. 12"
+              value={form.unitsPerPack}
+              onChange={handleChange}
+            />
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="add-pack-count">
+              No. of Packs Bought (Optional)
+            </label>
+            <input
+              id="add-pack-count"
+              type="number"
+              min="1"
+              placeholder="e.g. 2 packs → 24 units"
+              value={packCount}
+              onChange={(e) => handlePackCountChange(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="add-pack-cost">
+              1 Pack Cost ₹ (Optional)
+            </label>
+            <input
+              id="add-pack-cost"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="e.g. ₹360 → ₹30/bottle"
+              value={packBuyingCost}
+              onChange={(e) => handlePackCostChange(e.target.value)}
+            />
+          </div>
+        </div>
+
         <div className="field">
-          <label className="field-label" htmlFor="add-qty">Stock Quantity</label>
+          <label className="field-label" htmlFor="add-qty">
+            Total Stock Units (Bottles/Pieces)
+          </label>
           <input
             id="add-qty"
             type="number"
@@ -242,14 +384,16 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         </div>
 
         <div className="field">
-          <label className="field-label" htmlFor="add-buy">Buying Price (₹)</label>
+          <label className="field-label" htmlFor="add-buy">
+            Buying Price per Unit (₹)
+          </label>
           <input
             id="add-buy"
             type="number"
             min="0"
             step="0.01"
             name="buyingPrice"
-            placeholder="Cost per unit"
+            placeholder="Cost per bottle/piece"
             value={form.buyingPrice}
             onChange={handleChange}
             required
@@ -257,14 +401,16 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         </div>
 
         <div className="field">
-          <label className="field-label" htmlFor="add-sell">Selling Price (₹)</label>
+          <label className="field-label" htmlFor="add-sell">
+            Selling Price per Unit (₹)
+          </label>
           <input
             id="add-sell"
             type="number"
             min="0"
             step="0.01"
             name="sellingPrice"
-            placeholder="Sale price per unit"
+            placeholder="Sale price per bottle/piece"
             value={form.sellingPrice}
             onChange={handleChange}
             required
@@ -272,7 +418,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         </div>
 
         <div className="field">
-          <label className="field-label" htmlFor="add-expiry">Expiry Date (Optional)</label>
+          <label className="field-label" htmlFor="add-expiry">
+            Expiry Date (Optional)
+          </label>
           <input
             id="add-expiry"
             type="date"
@@ -283,12 +431,14 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         </div>
 
         <div className="field">
-          <label className="field-label" htmlFor="add-barcode">Barcode (Optional)</label>
+          <label className="field-label" htmlFor="add-barcode">
+            Single Bottle / Item Barcode
+          </label>
           <div style={{ display: "flex", gap: "8px" }}>
             <input
               id="add-barcode"
               name="barcode"
-              placeholder="Scan or type barcode"
+              placeholder="Adds 1 unit when scanned"
               value={form.barcode}
               onChange={handleChange}
             />
@@ -296,9 +446,34 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
               type="button"
               className="secondary icon-btn"
               style={{ width: "44px", height: "44px", flexShrink: 0 }}
-              onClick={() => setScannerOpen(true)}
-              title="Scan barcode with camera"
-              aria-label="Scan barcode with camera"
+              onClick={() => setScanTarget("unit")}
+              title="Scan bottle barcode"
+              aria-label="Scan bottle barcode"
+            >
+              <Camera size={17} />
+            </button>
+          </div>
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="add-pack-barcode">
+            Outer Pack / Case Barcode (Optional)
+          </label>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <input
+              id="add-pack-barcode"
+              name="packBarcode"
+              placeholder={`Adds ${Math.max(1, Number(form.unitsPerPack) || 1)} units when scanned`}
+              value={form.packBarcode}
+              onChange={handleChange}
+            />
+            <button
+              type="button"
+              className="secondary icon-btn"
+              style={{ width: "44px", height: "44px", flexShrink: 0 }}
+              onClick={() => setScanTarget("pack")}
+              title="Scan pack/case barcode"
+              aria-label="Scan pack/case barcode"
             >
               <Camera size={17} />
             </button>
@@ -319,8 +494,13 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         >
           <div>
             {hasMargin ? (
-              <span className={`status-pill ${unitProfit >= 0 ? "pill-success" : "pill-danger"}`}>
-                Unit Margin: {unitProfit >= 0 ? "+" : ""}₹{unitProfit.toFixed(2)} ({marginPct}%)
+              <span
+                className={`status-pill ${
+                  unitProfit >= 0 ? "pill-success" : "pill-danger"
+                }`}
+              >
+                Unit Margin: {unitProfit >= 0 ? "+" : ""}₹{unitProfit.toFixed(2)} (
+                {marginPct}%)
               </span>
             ) : (
               <span style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
@@ -343,11 +523,15 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         </div>
       </form>
 
-      {scannerOpen && (
+      {scanTarget && (
         <BarcodeScannerModal
-          title="Scan Product Barcode"
+          title={
+            scanTarget === "pack"
+              ? "Scan Outer Pack / Case Barcode"
+              : "Scan Single Bottle / Item Barcode"
+          }
           onDetected={handleScannedBarcode}
-          onClose={() => setScannerOpen(false)}
+          onClose={() => setScanTarget(null)}
         />
       )}
     </div>
