@@ -12,8 +12,11 @@ import {
   Search,
   ChevronDown,
   ChevronUp,
-  Users
+  Users,
+  QrCode
 } from "lucide-react";
+import UpiQrModal from "../components/UpiQrModal";
+import { getUpiSettings, buildUpiUri } from "../utils/upiSettings";
 
 function formatINR(amount) {
   return `₹${Number(amount || 0).toLocaleString("en-IN", {
@@ -21,13 +24,26 @@ function formatINR(amount) {
   })}`;
 }
 
-function getWhatsAppReminderUrl(customer) {
+function getWhatsAppReminderUrl(customer, upiSettings) {
   const digits = String(customer.phone || "").replace(/\D/g, "");
   const formattedPhone =
     digits.length === 10 ? `91${digits}` : digits.length >= 11 ? digits : "";
-  const message = `Hello ${customer.name}, gentle reminder from Taj Enterprises (Bakery & Beverages): your pending Khata balance is ₹${Number(
-    customer.balance || 0
-  ).toLocaleString("en-IN")}. Thank you!`;
+  const due = Number(customer.balance || 0);
+  const upiLink = buildUpiUri({
+    upiId: upiSettings.upiId,
+    payeeName: upiSettings.payeeName,
+    amount: due,
+    note: `Khata ${customer.name}`
+  });
+  const message = [
+    `Hello ${customer.name}, reminder from Taj Enterprises:`,
+    `Pending Khata balance: ₹${due.toLocaleString("en-IN")}.`,
+    `UPI ID: ${upiSettings.upiId} (${upiSettings.payeeName})`,
+    due > 0 ? `Pay directly: ${upiLink}` : null,
+    `Thank you!`
+  ]
+    .filter(Boolean)
+    .join("\n");
   const encoded = encodeURIComponent(message);
   return formattedPhone
     ? `https://wa.me/${formattedPhone}?text=${encoded}`
@@ -58,6 +74,8 @@ export default function KhataPage({
   const [activeTxForm, setActiveTxForm] = useState(null); // { id, type: "credit"|"payment", amount, note }
   const [expandedId, setExpandedId] = useState(null);
   const [submittingTx, setSubmittingTx] = useState(false);
+  const [upiSettings, setUpiSettings] = useState(() => getUpiSettings());
+  const [khataQrModal, setKhataQrModal] = useState(null);
 
   const totalPending = useMemo(
     () => safeCustomers.reduce((sum, c) => sum + Number(c.balance || 0), 0),
@@ -156,6 +174,24 @@ export default function KhataPage({
           <p className="page-subtitle">
             Track regular &amp; wholesale buyers, record partial/full repayments, and send WhatsApp reminders.
           </p>
+        </div>
+
+        <div className="page-actions">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() =>
+              setKhataQrModal({
+                customerId: null,
+                customerName: "Shop UPI ID",
+                amount: 0,
+                isDirectPay: false
+              })
+            }
+          >
+            <QrCode size={16} />
+            <span>UPI: {upiSettings.upiId}</span>
+          </button>
         </div>
       </header>
 
@@ -398,8 +434,27 @@ export default function KhataPage({
                         )}
 
                         {balance > 0 && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() =>
+                              setKhataQrModal({
+                                customerId: c._id,
+                                customerName: c.name,
+                                amount: balance,
+                                isDirectPay: true
+                              })
+                            }
+                            style={{ padding: "7px 11px", fontSize: "0.8rem" }}
+                            title="Show exact UPI QR code for this customer"
+                          >
+                            <QrCode size={14} /> UPI QR
+                          </button>
+                        )}
+
+                        {balance > 0 && (
                           <a
-                            href={getWhatsAppReminderUrl(c)}
+                            href={getWhatsAppReminderUrl(c, upiSettings)}
                             target="_blank"
                             rel="noopener noreferrer"
                             style={{ textDecoration: "none" }}
@@ -487,6 +542,22 @@ export default function KhataPage({
                         </div>
 
                         <div style={{ display: "flex", gap: "8px" }}>
+                          {activeTxForm.type === "payment" && (
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() =>
+                                setKhataQrModal({
+                                  customerId: c._id,
+                                  customerName: c.name,
+                                  amount: Number(activeTxForm.amount) || balance,
+                                  isDirectPay: true
+                                })
+                              }
+                            >
+                              <QrCode size={14} /> QR
+                            </button>
+                          )}
                           <button
                             type="submit"
                             className={activeTxForm.type === "credit" ? "primary" : "success"}
@@ -571,6 +642,45 @@ export default function KhataPage({
           )}
         </div>
       </div>
+
+      {khataQrModal && (
+        <UpiQrModal
+          amount={khataQrModal.amount}
+          title={
+            khataQrModal.isDirectPay
+              ? `Collect from ${khataQrModal.customerName}`
+              : "Shop UPI QR & Settings"
+          }
+          subtitle={
+            khataQrModal.isDirectPay
+              ? "Scan to pay exact Khata due"
+              : "Tap settings gear above to edit your UPI ID"
+          }
+          note={`Khata ${khataQrModal.customerName}`}
+          confirmLabel={
+            khataQrModal.isDirectPay
+              ? `Payment Received · Clear ${formatINR(khataQrModal.amount)}`
+              : ""
+          }
+          onConfirmPaid={
+            khataQrModal.isDirectPay && khataQrModal.customerId
+              ? async () => {
+                  const res = await onRecordTransaction(khataQrModal.customerId, {
+                    type: "payment",
+                    amount: khataQrModal.amount,
+                    note: "Paid via UPI QR"
+                  });
+                  if (res) {
+                    setKhataQrModal(null);
+                    setActiveTxForm(null);
+                  }
+                }
+              : undefined
+          }
+          onSettingsUpdated={(next) => setUpiSettings(next)}
+          onClose={() => setKhataQrModal(null)}
+        />
+      )}
     </div>
   );
 }

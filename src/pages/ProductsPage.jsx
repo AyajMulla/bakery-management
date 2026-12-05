@@ -14,13 +14,15 @@ import {
   Printer,
   BookOpen,
   Link2,
-  WifiOff
+  WifiOff,
+  QrCode
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api/api";
 import AddProduct from "../components/AddProduct";
 import ProductTable from "../components/ProductTable";
 import BarcodeScannerModal from "../components/BarcodeScannerModal";
+import UpiQrModal from "../components/UpiQrModal";
 import { printThermalReceipt } from "../utils/printThermalReceipt";
 
 function formatINR(amount) {
@@ -101,6 +103,7 @@ export default function ProductsPage({
   const [khataCustomerId, setKhataCustomerId] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [completedReceipt, setCompletedReceipt] = useState(null);
+  const [upiQrModal, setUpiQrModal] = useState(null);
 
   const safeProducts = useMemo(
     () => (Array.isArray(products) ? products : []),
@@ -312,10 +315,12 @@ export default function ProductsPage({
     setKhataCustomerId("");
   };
 
-  const handleCompleteCheckout = async () => {
+  const handleCompleteCheckout = async (modeOverride = null) => {
     if (cartItems.length === 0 || isCheckingOut) return;
+    const effectiveMode =
+      typeof modeOverride === "string" ? modeOverride : paymentMode;
 
-    if (paymentMode === "khata" && !khataCustomerId) {
+    if (effectiveMode === "khata" && !khataCustomerId) {
       toast.error("Select a Khata customer or pick Cash / UPI");
       return;
     }
@@ -331,14 +336,14 @@ export default function ProductsPage({
         .map((i) => `${i.name} x${i.qty}`)
         .join(", ");
       const khataCustomer =
-        paymentMode === "khata" && khataCustomerId
+        effectiveMode === "khata" && khataCustomerId
           ? safeKhata.find((c) => c._id === khataCustomerId)
           : null;
       const khataTx = khataCustomer
         ? { customerId: khataCustomerId, note: `Bill: ${itemSummary}` }
         : null;
 
-      const result = await onCheckout(payloadItems, paymentMode, khataTx);
+      const result = await onCheckout(payloadItems, effectiveMode, khataTx);
       if (result) {
         if (!result.offlineSaved && khataTx && onAddKhataTx) {
           await onAddKhataTx(khataTx.customerId, {
@@ -351,7 +356,7 @@ export default function ProductsPage({
         setCompletedReceipt({
           items: cartItems,
           billTotal: result.billTotal ?? billTotal,
-          paymentMethod: paymentMode,
+          paymentMethod: effectiveMode,
           customerName: khataCustomer?.name || customerName.trim(),
           customerPhone: khataCustomer?.phone || customerPhone.trim(),
           khataCustomerName: khataCustomer?.name || "",
@@ -838,6 +843,21 @@ export default function ProductsPage({
                   <span>Print 80mm</span>
                 </button>
 
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() =>
+                    setUpiQrModal({
+                      amount: completedReceipt.billTotal,
+                      note: "Taj Enterprises Bill",
+                      allowCheckout: false
+                    })
+                  }
+                >
+                  <QrCode size={15} />
+                  <span>Show UPI QR</span>
+                </button>
+
                 <a
                   href={whatsappHref}
                   target="_blank"
@@ -961,9 +981,18 @@ export default function ProductsPage({
                   <button
                     type="button"
                     className={`filter-pill ${paymentMode === "upi" ? "active" : ""}`}
-                    onClick={() => setPaymentMode("upi")}
+                    onClick={() => {
+                      setPaymentMode("upi");
+                      if (billTotal > 0) {
+                        setUpiQrModal({
+                          amount: billTotal,
+                          note: "Taj Enterprises Bill",
+                          allowCheckout: true
+                        });
+                      }
+                    }}
                   >
-                    UPI / Online
+                    <QrCode size={13} /> UPI / QR
                   </button>
                   <button
                     type="button"
@@ -1058,9 +1087,23 @@ export default function ProductsPage({
                   </button>
                   <button
                     type="button"
+                    className="secondary"
+                    onClick={() =>
+                      setUpiQrModal({
+                        amount: billTotal,
+                        note: "Taj Enterprises Bill",
+                        allowCheckout: paymentMode !== "khata"
+                      })
+                    }
+                  >
+                    <QrCode size={16} />
+                    <span>Show UPI QR</span>
+                  </button>
+                  <button
+                    type="button"
                     className="primary"
                     disabled={isCheckingOut}
-                    onClick={handleCompleteCheckout}
+                    onClick={() => handleCompleteCheckout()}
                   >
                     <CheckCircle size={16} />
                     <span>
@@ -1109,6 +1152,29 @@ export default function ProductsPage({
             handleBarcodeLookup(code);
           }}
           onClose={() => setScannerOpen(false)}
+        />
+      )}
+
+      {upiQrModal && (
+        <UpiQrModal
+          amount={upiQrModal.amount}
+          title="Scan & Pay Exact Bill"
+          subtitle="Customer scans this QR — amount fills automatically"
+          note={upiQrModal.note}
+          confirmLabel={
+            upiQrModal.allowCheckout
+              ? `Payment Received · Complete Bill (${formatINR(upiQrModal.amount)})`
+              : ""
+          }
+          onConfirmPaid={
+            upiQrModal.allowCheckout
+              ? async () => {
+                  setUpiQrModal(null);
+                  await handleCompleteCheckout("upi");
+                }
+              : undefined
+          }
+          onClose={() => setUpiQrModal(null)}
         />
       )}
     </div>
