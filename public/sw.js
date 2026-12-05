@@ -1,4 +1,4 @@
-const CACHE_NAME = "taj-bakery-shell-v2";
+const CACHE_NAME = "taj-bakery-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -37,6 +37,21 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        if (event.request.mode === "navigate") {
+          return caches.match("/index.html");
+        }
+        return Response.error();
+      })
   );
 });

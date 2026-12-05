@@ -12,7 +12,9 @@ import {
   Users,
   RefreshCw,
   Smartphone,
-  BookOpen
+  BookOpen,
+  WifiOff,
+  CloudUpload
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import toast from "react-hot-toast";
@@ -43,6 +45,10 @@ export default function Navbar({
   khataCustomers = [],
   onRefresh,
   isRefreshing = false,
+  isOnline = true,
+  pendingSyncCount = 0,
+  isSyncingOffline = false,
+  onSyncOffline,
   children
 }) {
   const navigate = useNavigate();
@@ -227,6 +233,37 @@ export default function Navbar({
           </div>
 
           <div className="topbar-actions">
+            {(!isOnline || pendingSyncCount > 0) && (
+              <button
+                type="button"
+                onClick={() => isOnline && onSyncOffline && onSyncOffline()}
+                disabled={!isOnline || isSyncingOffline}
+                className="status-pill pill-warning"
+                style={{
+                  height: "34px",
+                  padding: "0 10px",
+                  fontSize: "0.75rem",
+                  cursor: isOnline && pendingSyncCount > 0 ? "pointer" : "default"
+                }}
+                title={
+                  !isOnline
+                    ? "Offline mode: sales saved on phone"
+                    : `${pendingSyncCount} offline bill(s) ready to sync`
+                }
+              >
+                {!isOnline ? <WifiOff size={13} /> : <CloudUpload size={13} />}
+                <span>
+                  {!isOnline
+                    ? pendingSyncCount > 0
+                      ? `Offline (${pendingSyncCount})`
+                      : "Offline"
+                    : isSyncingOffline
+                    ? "Syncing..."
+                    : `Sync (${pendingSyncCount})`}
+                </span>
+              </button>
+            )}
+
             {lowStockCount > 0 && (
               <Link
                 to="/products?filter=low"

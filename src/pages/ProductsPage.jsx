@@ -13,7 +13,8 @@ import {
   Camera,
   Printer,
   BookOpen,
-  Link2
+  Link2,
+  WifiOff
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api/api";
@@ -39,7 +40,9 @@ function buildReceiptText(receipt) {
     receipt.customerName ? `Customer: ${receipt.customerName}` : null,
     receipt.khataCustomerName
       ? `Payment: Added to Khata (${receipt.khataCustomerName})`
-      : "Payment: Paid",
+      : receipt.paymentMethod === "upi"
+      ? "Payment: UPI / Online"
+      : "Payment: Cash",
     `Date: ${dateStr}`,
     "--------------------------------",
     ...receipt.items.map(
@@ -71,6 +74,8 @@ export default function ProductsPage({
   sales = [],
   lastSale = null,
   khataCustomers = [],
+  isOnline = true,
+  pendingSyncCount = 0,
   onAdd,
   onSell,
   onCheckout,
@@ -92,7 +97,7 @@ export default function ProductsPage({
   const [cartQtyById, setCartQtyById] = useState({});
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [paymentMode, setPaymentMode] = useState("paid"); // "paid" | "khata"
+  const [paymentMode, setPaymentMode] = useState("cash"); // "cash" | "upi" | "khata"
   const [khataCustomerId, setKhataCustomerId] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [completedReceipt, setCompletedReceipt] = useState(null);
@@ -303,7 +308,7 @@ export default function ProductsPage({
     setCartQtyById({});
     setCustomerName("");
     setCustomerPhone("");
-    setPaymentMode("paid");
+    setPaymentMode("cash");
     setKhataCustomerId("");
   };
 
@@ -311,7 +316,7 @@ export default function ProductsPage({
     if (cartItems.length === 0 || isCheckingOut) return;
 
     if (paymentMode === "khata" && !khataCustomerId) {
-      toast.error("Select a Khata customer or switch to Paid Now");
+      toast.error("Select a Khata customer or pick Cash / UPI");
       return;
     }
 
@@ -322,31 +327,38 @@ export default function ProductsPage({
         qty: item.qty
       }));
 
-      const result = await onCheckout(payloadItems);
+      const itemSummary = cartItems
+        .map((i) => `${i.name} x${i.qty}`)
+        .join(", ");
+      const khataCustomer =
+        paymentMode === "khata" && khataCustomerId
+          ? safeKhata.find((c) => c._id === khataCustomerId)
+          : null;
+      const khataTx = khataCustomer
+        ? { customerId: khataCustomerId, note: `Bill: ${itemSummary}` }
+        : null;
+
+      const result = await onCheckout(payloadItems, paymentMode, khataTx);
       if (result) {
-        let khataCustomer = null;
-        if (paymentMode === "khata" && khataCustomerId && onAddKhataTx) {
-          const itemSummary = cartItems
-            .map((i) => `${i.name} x${i.qty}`)
-            .join(", ");
-          khataCustomer = safeKhata.find((c) => c._id === khataCustomerId);
-          await onAddKhataTx(khataCustomerId, {
+        if (!result.offlineSaved && khataTx && onAddKhataTx) {
+          await onAddKhataTx(khataTx.customerId, {
             type: "credit",
             amount: result.billTotal ?? billTotal,
-            note: `Bill: ${itemSummary}`
+            note: khataTx.note
           });
         }
 
         setCompletedReceipt({
           items: cartItems,
           billTotal: result.billTotal ?? billTotal,
+          paymentMethod: paymentMode,
           customerName: khataCustomer?.name || customerName.trim(),
           customerPhone: khataCustomer?.phone || customerPhone.trim(),
           khataCustomerName: khataCustomer?.name || "",
           createdAt: new Date().toISOString()
         });
         setCartQtyById({});
-        setPaymentMode("paid");
+        setPaymentMode("cash");
         setKhataCustomerId("");
         setShowBillPanel(true);
       }
@@ -462,9 +474,9 @@ export default function ProductsPage({
               type="button"
               onClick={() => setShowBillPanel((prev) => !prev)}
               style={{
-                background: billCount > 0 ? "rgba(255, 255, 255, 0.92)" : "rgba(255, 255, 255, 0.18)",
-                color: billCount > 0 ? "var(--primary)" : "#ffffff",
-                border: "1px solid rgba(255, 255, 255, 0.34)"
+                background: billCount > 0 ? "var(--secondary)" : "rgba(255, 255, 255, 0.14)",
+                color: "#ffffff",
+                border: "1px solid rgba(255, 255, 255, 0.28)"
               }}
             >
               <ShoppingCart size={16} />
@@ -501,9 +513,9 @@ export default function ProductsPage({
                 }
               }}
               style={{
-                background: "rgba(255, 255, 255, 0.92)",
-                color: "var(--primary)",
-                boxShadow: "0 6px 18px rgba(15, 23, 42, 0.16)"
+                background: "#ffffff",
+                color: "var(--primary-dark)",
+                boxShadow: "0 4px 14px rgba(0, 0, 0, 0.18)"
               }}
             >
               {showAddForm ? <X size={17} /> : <Plus size={17} />}
@@ -610,7 +622,7 @@ export default function ProductsPage({
       {linkDraft && safeProducts.length > 0 && (
         <form
           onSubmit={handleLinkAndBill}
-          className="card liquid-sheet-enter"
+          className="card"
           style={{
             padding: "16px 18px",
             background: "var(--accent-soft)",
@@ -692,7 +704,7 @@ export default function ProductsPage({
       {/* UNDO LAST SALE QUICK BANNER */}
       {lastSale && onDeleteSale && (
         <div
-          className="card liquid-sheet-enter"
+          className="card"
           style={{
             padding: "12px 18px",
             display: "flex",
@@ -713,7 +725,7 @@ export default function ProductsPage({
             style={{
               padding: "6px 12px",
               fontSize: "0.82rem",
-              background: "rgba(255, 255, 255, 0.72)",
+              background: "#ffffff",
               color: "var(--danger)",
               borderColor: "var(--danger-border)"
             }}
@@ -741,6 +753,31 @@ export default function ProductsPage({
               <X size={17} />
             </button>
           </div>
+
+          {(!isOnline || pendingSyncCount > 0) && (
+            <div
+              style={{
+                marginBottom: "12px",
+                padding: "10px 14px",
+                borderRadius: "12px",
+                background: "var(--warning-soft)",
+                border: "1px solid var(--warning-border)",
+                fontSize: "0.82rem",
+                fontWeight: 700,
+                color: "var(--primary-dark)",
+                display: "flex",
+                alignItems: "center",
+                gap: "8px"
+              }}
+            >
+              <WifiOff size={15} color="var(--warning)" />
+              <span>
+                {!isOnline
+                  ? "No internet right now — bills save on this phone and sync automatically when internet returns."
+                  : `${pendingSyncCount} offline bill(s) saved on phone — syncing to server...`}
+              </span>
+            </div>
+          )}
 
           {completedReceipt ? (
             <div
@@ -910,23 +947,30 @@ export default function ProductsPage({
                 ))}
               </div>
 
-              {/* PAYMENT MODE: PAID NOW VS KHATA */}
+              {/* PAYMENT MODE: CASH / UPI / KHATA */}
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 <span className="field-label">Payment Mode</span>
                 <div className="filter-pills">
                   <button
                     type="button"
-                    className={`filter-pill ${paymentMode === "paid" ? "active" : ""}`}
-                    onClick={() => setPaymentMode("paid")}
+                    className={`filter-pill ${paymentMode === "cash" ? "active" : ""}`}
+                    onClick={() => setPaymentMode("cash")}
                   >
-                    Paid Now (Cash / UPI)
+                    Cash
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${paymentMode === "upi" ? "active" : ""}`}
+                    onClick={() => setPaymentMode("upi")}
+                  >
+                    UPI / Online
                   </button>
                   <button
                     type="button"
                     className={`filter-pill ${paymentMode === "khata" ? "active" : ""}`}
                     onClick={() => setPaymentMode("khata")}
                   >
-                    <BookOpen size={13} /> Add to Khata (Udhaar)
+                    <BookOpen size={13} /> Khata (Udhaar)
                   </button>
                 </div>
               </div>

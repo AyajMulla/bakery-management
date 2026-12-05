@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Package,
@@ -11,8 +12,10 @@ import {
   ShoppingBag,
   Trash2,
   BarChart3,
-  Layers
+  Layers,
+  Moon
 } from "lucide-react";
+import NightHisabModal from "../components/NightHisabModal";
 
 const LOW_STOCK_LIMIT = 5;
 
@@ -45,8 +48,10 @@ export default function DashboardPage({
   sales = [],
   wastage = [],
   khataCustomers = [],
+  pendingSyncCount = 0,
   onMoveExpiredToWastage
 }) {
+  const [hisabOpen, setHisabOpen] = useState(false);
   const safeProducts = Array.isArray(products) ? products : [];
   const safeSales = Array.isArray(sales) ? sales : [];
   const safeWastage = Array.isArray(wastage) ? wastage : [];
@@ -153,8 +158,16 @@ export default function DashboardPage({
         </div>
 
         <div className="page-actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setHisabOpen(true)}
+          >
+            <Moon size={17} />
+            <span>Today&apos;s Hisab</span>
+          </button>
           <Link to="/products" style={{ textDecoration: "none" }}>
-            <button type="button" className="primary">
+            <button type="button" className="secondary">
               <Plus size={17} />
               <span>Quick Sell / Stock</span>
             </button>
@@ -602,6 +615,17 @@ export default function DashboardPage({
           )}
         </div>
       </div>
+
+      {hisabOpen && (
+        <NightHisabModal
+          products={products}
+          sales={sales}
+          wastage={wastage}
+          khataCustomers={khataCustomers}
+          pendingSyncCount={pendingSyncCount}
+          onClose={() => setHisabOpen(false)}
+        />
+      )}
     </div>
   );
 }
