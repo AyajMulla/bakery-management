@@ -5,8 +5,7 @@ import {
   QrCode,
   Copy,
   CheckCircle,
-  Settings,
-  Smartphone
+  Settings
 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -264,22 +263,10 @@ export default function UpiQrModal({
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              <button type="button" className="secondary" style={{ flex: 1 }} onClick={handleCopyUpi}>
-                <Copy size={15} />
-                <span>Copy UPI ID</span>
-              </button>
-
-              <a
-                href={upiUri}
-                style={{ textDecoration: "none", flex: 1 }}
-              >
-                <button type="button" className="secondary" style={{ width: "100%" }}>
-                  <Smartphone size={15} />
-                  <span>Open UPI App</span>
-                </button>
-              </a>
-            </div>
+            <button type="button" className="secondary" style={{ width: "100%" }} onClick={handleCopyUpi}>
+              <Copy size={15} />
+              <span>Copy UPI ID</span>
+            </button>
 
             {onConfirmPaid && (
               <button
