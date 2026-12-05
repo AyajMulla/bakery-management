@@ -50,8 +50,28 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
 
   const [packCount, setPackCount] = useState("");
   const [packBuyingCost, setPackBuyingCost] = useState("");
+  const [drinkBuyMode, setDrinkBuyMode] = useState("pack"); // "pack" | "single"
   const [scanTarget, setScanTarget] = useState(null); // "unit" | "pack" | null
   const [lookingUp, setLookingUp] = useState(false);
+
+  const handleDrinkModeChange = (mode) => {
+    setDrinkBuyMode(mode);
+    if (mode === "single") {
+      setPackCount("");
+      setPackBuyingCost("");
+      setForm((prev) => ({
+        ...prev,
+        unitsPerPack: "1",
+        packBarcode: ""
+      }));
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        unitsPerPack:
+          Number(prev.unitsPerPack) > 1 ? prev.unitsPerPack : "12"
+      }));
+    }
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -65,7 +85,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         unitsPerPack: nextColdDrink ? "12" : "1",
         packBarcode: nextColdDrink ? form.packBarcode : ""
       });
-      if (!nextColdDrink) {
+      if (nextColdDrink) {
+        setDrinkBuyMode("pack");
+      } else {
         setPackCount("");
         setPackBuyingCost("");
       }
@@ -91,21 +113,23 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
     setPackCount(val);
     const packs = Number(val);
     const perPack = Math.max(1, Number(form.unitsPerPack) || 1);
-    if (!isNaN(packs) && packs > 0) {
-      setForm((prev) => ({ ...prev, quantity: String(packs * perPack) }));
-    }
+    setForm((prev) => ({
+      ...prev,
+      quantity: !isNaN(packs) && packs > 0 ? String(packs * perPack) : ""
+    }));
   };
 
   const handlePackCostChange = (val) => {
     setPackBuyingCost(val);
     const totalCost = Number(val);
     const perPack = Math.max(1, Number(form.unitsPerPack) || 1);
-    if (!isNaN(totalCost) && totalCost > 0) {
-      setForm((prev) => ({
-        ...prev,
-        buyingPrice: (totalCost / perPack).toFixed(2)
-      }));
-    }
+    setForm((prev) => ({
+      ...prev,
+      buyingPrice:
+        !isNaN(totalCost) && totalCost > 0
+          ? (totalCost / perPack).toFixed(2)
+          : ""
+    }));
   };
 
   const handleScannedBarcode = async (code) => {
@@ -124,7 +148,7 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
     try {
       const res = await api.get(`/products/barcode/${encodeURIComponent(code)}`);
       if (res.data?.foundInStore) {
-        toast.error(`Already in catalog: ${res.data.product?.name}`);
+        toast.error(`Already saved: ${res.data.product?.name}`);
         return;
       }
 
@@ -145,7 +169,7 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
         }));
         toast.success(`Found: ${sug.name}`);
       } else {
-        toast.success(`Bottle barcode ${code} set — enter product name`);
+        toast.success(`Barcode ${code} added — enter product name`);
       }
     } catch {
       toast.success(`Barcode set: ${code}`);
@@ -199,6 +223,7 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
     });
     setPackCount("");
     setPackBuyingCost("");
+    setDrinkBuyMode("pack");
   };
 
   const buy = Number(form.buyingPrice);
@@ -230,10 +255,8 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
           </h3>
           <p style={{ fontSize: "0.84rem", marginTop: "3px" }}>
             {lookingUp
-              ? "Looking up product details from barcode..."
-              : isColdDrink
-              ? "Supports single bottles or wholesale packs (e.g. 1 pack = 12 bottles)."
-              : "Enter item weight, stock quantity, prices, and optional barcode."}
+              ? "Finding product name..."
+              : "Fill the boxes below and tap Add Product."}
           </p>
         </div>
 
@@ -325,7 +348,7 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
           </div>
         )}
 
-        {/* PACK CALCULATOR BOX (COLD DRINK ONLY) */}
+        {/* COLD DRINK PACK VS SINGLE CHOICE */}
         {isColdDrink && (
           <div
             style={{
@@ -334,94 +357,143 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
               borderRadius: "12px",
               background: "var(--bg)",
               border: "1px solid var(--border-light)",
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+              display: "flex",
+              flexDirection: "column",
               gap: "12px"
             }}
           >
-            <div className="field">
-              <label className="field-label" htmlFor="add-per-pack">
-                <Layers size={12} style={{ marginRight: "4px" }} />
-                Bottles per Pack
-              </label>
-              <input
-                id="add-per-pack"
-                type="number"
-                min="1"
-                name="unitsPerPack"
-                placeholder="e.g. 12"
-                value={form.unitsPerPack}
-                onChange={handleChange}
-              />
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+              <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-dark)" }}>
+                How did you buy it?
+              </span>
+              <button
+                type="button"
+                className={drinkBuyMode === "pack" ? "primary" : "secondary"}
+                style={{ padding: "6px 12px", fontSize: "0.82rem" }}
+                onClick={() => handleDrinkModeChange("pack")}
+              >
+                <Layers size={14} />
+                <span>By Pack / Box</span>
+              </button>
+              <button
+                type="button"
+                className={drinkBuyMode === "single" ? "primary" : "secondary"}
+                style={{ padding: "6px 12px", fontSize: "0.82rem" }}
+                onClick={() => handleDrinkModeChange("single")}
+              >
+                <span>Loose Bottles</span>
+              </button>
             </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="add-pack-count">
-                No. of Packs Bought (Optional)
-              </label>
-              <input
-                id="add-pack-count"
-                type="number"
-                min="1"
-                placeholder="e.g. 2 packs → 24 bottles"
-                value={packCount}
-                onChange={(e) => handlePackCountChange(e.target.value)}
-              />
-            </div>
+            {drinkBuyMode === "pack" && (
+              <>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                    gap: "12px"
+                  }}
+                >
+                  <div className="field">
+                    <label className="field-label" htmlFor="add-per-pack">
+                      Bottles in 1 Pack
+                    </label>
+                    <input
+                      id="add-per-pack"
+                      type="number"
+                      min="1"
+                      name="unitsPerPack"
+                      placeholder="e.g. 12"
+                      value={form.unitsPerPack}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="add-pack-cost">
-                1 Pack Cost ₹ (Optional)
-              </label>
-              <input
-                id="add-pack-cost"
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="e.g. ₹360 → ₹30/bottle"
-                value={packBuyingCost}
-                onChange={(e) => handlePackCostChange(e.target.value)}
-              />
-            </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="add-pack-count">
+                      How many Packs?
+                    </label>
+                    <input
+                      id="add-pack-count"
+                      type="number"
+                      min="1"
+                      placeholder="e.g. 2"
+                      value={packCount}
+                      onChange={(e) => handlePackCountChange(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="add-pack-cost">
+                      1 Pack Buy Price (₹)
+                    </label>
+                    <input
+                      id="add-pack-cost"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="e.g. 360"
+                      value={packBuyingCost}
+                      onChange={(e) => handlePackCostChange(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {(form.quantity || form.buyingPrice) && (
+                  <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--primary-dark)" }}>
+                    {form.quantity ? `Total Bottles: ${form.quantity}` : ""}
+                    {form.quantity && form.buyingPrice ? " · " : ""}
+                    {form.buyingPrice ? `1 Bottle Cost: ₹${form.buyingPrice}` : ""}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 
-        <div className="field">
-          <label className="field-label" htmlFor="add-qty">
-            {isColdDrink ? "Total Stock (Bottles)" : "Stock Quantity"}
-          </label>
-          <input
-            id="add-qty"
-            type="number"
-            min="0"
-            name="quantity"
-            placeholder={isColdDrink ? "e.g. 24" : "e.g. 20"}
-            value={form.quantity}
-            onChange={handleChange}
-            required
-          />
-        </div>
+        {(!isColdDrink || drinkBuyMode === "single") && (
+          <>
+            <div className="field">
+              <label className="field-label" htmlFor="add-qty">
+                {isColdDrink ? "Total Bottles" : "Total Pieces"}
+              </label>
+              <input
+                id="add-qty"
+                type="number"
+                min="0"
+                name="quantity"
+                placeholder="e.g. 20"
+                value={form.quantity}
+                onChange={handleChange}
+                required
+              />
+            </div>
 
-        <div className="field">
-          <label className="field-label" htmlFor="add-buy">
-            {isColdDrink ? "Buying Price per Bottle (₹)" : "Buying Price (₹)"}
-          </label>
-          <input
-            id="add-buy"
-            type="number"
-            min="0"
-            step="0.01"
-            name="buyingPrice"
-            placeholder={isColdDrink ? "Cost per bottle" : "Cost price"}
-            value={form.buyingPrice}
-            onChange={handleChange}
-            required
-          />
-        </div>
+            <div className="field">
+              <label className="field-label" htmlFor="add-buy">
+                {isColdDrink ? "1 Bottle Buy Price (₹)" : "Buy Price per Piece (₹)"}
+              </label>
+              <input
+                id="add-buy"
+                type="number"
+                min="0"
+                step="0.01"
+                name="buyingPrice"
+                placeholder="Cost price"
+                value={form.buyingPrice}
+                onChange={handleChange}
+                required
+              />
+            </div>
+          </>
+        )}
 
         <div className="field">
           <label className="field-label" htmlFor="add-sell">
-            {isColdDrink ? "Selling Price per Bottle (₹)" : "Selling Price (₹)"}
+            {isColdDrink ? "1 Bottle Sell Price (₹)" : "Sell Price per Piece (₹)"}
           </label>
           <input
             id="add-sell"
@@ -429,7 +501,7 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
             min="0"
             step="0.01"
             name="sellingPrice"
-            placeholder={isColdDrink ? "Sale price per bottle" : "Sale price"}
+            placeholder="Sale price"
             value={form.sellingPrice}
             onChange={handleChange}
             required
@@ -451,13 +523,13 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
 
         <div className="field">
           <label className="field-label" htmlFor="add-barcode">
-            {isColdDrink ? "Single Bottle Barcode" : "Barcode (Optional)"}
+            {isColdDrink ? "Bottle Barcode (Optional)" : "Barcode (Optional)"}
           </label>
           <div style={{ display: "flex", gap: "8px" }}>
             <input
               id="add-barcode"
               name="barcode"
-              placeholder={isColdDrink ? "Adds 1 bottle when scanned" : "Optional barcode"}
+              placeholder={isColdDrink ? "Scan 1 bottle" : "Scan barcode"}
               value={form.barcode}
               onChange={handleChange}
             />
@@ -474,16 +546,16 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
           </div>
         </div>
 
-        {isColdDrink && (
+        {isColdDrink && drinkBuyMode === "pack" && (
           <div className="field">
             <label className="field-label" htmlFor="add-pack-barcode">
-              Outer Pack / Case Barcode (Optional)
+              Pack Box Barcode (Optional)
             </label>
             <div style={{ display: "flex", gap: "8px" }}>
               <input
                 id="add-pack-barcode"
                 name="packBarcode"
-                placeholder={`Adds ${Math.max(1, Number(form.unitsPerPack) || 1)} bottles when scanned`}
+                placeholder="Scan big box / pack"
                 value={form.packBarcode}
                 onChange={handleChange}
               />
@@ -492,8 +564,8 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
                 className="secondary icon-btn"
                 style={{ width: "44px", height: "44px", flexShrink: 0 }}
                 onClick={() => setScanTarget("pack")}
-                title="Scan pack/case barcode"
-                aria-label="Scan pack/case barcode"
+                title="Scan pack box barcode"
+                aria-label="Scan pack box barcode"
               >
                 <Camera size={17} />
               </button>

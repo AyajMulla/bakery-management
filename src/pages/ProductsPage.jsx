@@ -234,9 +234,9 @@ export default function ProductsPage({
       toast.dismiss(loadingToast);
 
       if (res.data?.foundExternal && suggestion.name) {
-        toast.success(`Found "${suggestion.name}"! Save as new product or link to an existing pack.`);
+        toast.success(`Found "${suggestion.name}"! Save below.`);
       } else {
-        toast(`New barcode ${rawCode} — create product below or link to an existing pack.`, {
+        toast(`New barcode ${rawCode} — add below or pick old item.`, {
           icon: "🏷️"
         });
       }
@@ -250,7 +250,7 @@ export default function ProductsPage({
         mode: "unit"
       });
       setShowAddForm(true);
-      toast(`New barcode ${rawCode} — create product below or link to an existing pack.`, {
+      toast(`New barcode ${rawCode} — add below or pick old item.`, {
         icon: "🏷️"
       });
     }
@@ -586,14 +586,14 @@ export default function ProductsPage({
       >
         <input
           type="text"
-          placeholder="Scan with USB scanner or enter barcode + press Enter to add to bill..."
+          placeholder="Scan barcode or type barcode number"
           value={barcodeInput}
           onChange={(e) => setBarcodeInput(e.target.value)}
           style={{ flex: "1 1 240px" }}
         />
         <div style={{ display: "flex", gap: "8px" }}>
           <button type="submit" className="secondary">
-            Add by Barcode
+            Add to Bill
           </button>
           <button
             type="button"
@@ -624,7 +624,7 @@ export default function ProductsPage({
             <h3 className="section-title" style={{ fontSize: "0.96rem" }}>
               <Link2 size={17} color="var(--accent)" />
               <span>
-                Link Barcode <code>{linkDraft.barcode}</code> to an Existing Pack / Product
+                New Barcode ({linkDraft.barcode}) — Already in your shop?
               </span>
             </h3>
             <button
@@ -637,14 +637,14 @@ export default function ProductsPage({
             </button>
           </div>
 
-          <p style={{ fontSize: "0.82rem", color: "var(--text-light)" }}>
-            Have a pack of 12 different cold-drink bottles under one item? Link this bottle&apos;s barcode to that product so future scans deduct from its stock automatically—or scroll down to create a separate product.
+          <p style={{ fontSize: "0.84rem", color: "var(--text-light)" }}>
+            If this bottle is inside an old pack/product, pick it here. Otherwise fill New Product below.
           </p>
 
           <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "flex-end" }}>
             <div className="field" style={{ flex: "2 1 200px" }}>
               <label className="field-label" htmlFor="link-product-select">
-                Existing Product
+                Pick Old Product
               </label>
               <select
                 id="link-product-select"
@@ -655,7 +655,7 @@ export default function ProductsPage({
               >
                 {safeProducts.map((p) => (
                   <option key={p._id} value={p._id}>
-                    {p.name} ({p.quantity} in stock)
+                    {p.name} ({p.quantity} left)
                   </option>
                 ))}
               </select>
@@ -663,7 +663,7 @@ export default function ProductsPage({
 
             <div className="field" style={{ flex: "1 1 160px" }}>
               <label className="field-label" htmlFor="link-mode-select">
-                Scan Represents
+                Add How Many?
               </label>
               <select
                 id="link-mode-select"
@@ -672,8 +672,8 @@ export default function ProductsPage({
                   setLinkDraft((prev) => ({ ...prev, mode: e.target.value }))
                 }
               >
-                <option value="unit">1 Single Bottle / Item</option>
-                <option value="pack">1 Full Pack (Pack Barcode)</option>
+                <option value="unit">1 Bottle / Piece</option>
+                <option value="pack">1 Full Pack</option>
               </select>
             </div>
 
@@ -683,7 +683,7 @@ export default function ProductsPage({
               disabled={linkingBarcode}
             >
               <Link2 size={15} />
-              <span>{linkingBarcode ? "Linking..." : "Link & Add to Bill"}</span>
+              <span>{linkingBarcode ? "Saving..." : "Save & Add to Bill"}</span>
             </button>
           </div>
         </form>

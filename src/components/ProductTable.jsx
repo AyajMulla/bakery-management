@@ -405,7 +405,7 @@ export default function ProductTable({
                   >
                     {isOutOfStock
                       ? "Out of stock"
-                      : `${qty} in stock${unitsPerPack > 1 ? ` · ${fullPacks}p × ${unitsPerPack}` : ""}`}
+                      : `${qty} in stock${unitsPerPack > 1 ? ` (${fullPacks} packs of ${unitsPerPack})` : ""}`}
                   </span>
                 </div>
 
@@ -653,26 +653,26 @@ export default function ProductTable({
                             <div className="product-metric-box">
                               <span className="product-metric-label">Pack Size</span>
                               <span className="product-metric-val">
-                                {unitsPerPack} / pack ({fullPacks} full{qty % unitsPerPack ? ` + ${qty % unitsPerPack} loose` : ""})
+                                {unitsPerPack} per pack ({fullPacks} full{qty % unitsPerPack ? ` + ${qty % unitsPerPack} loose` : ""})
                               </span>
                             </div>
                           )}
                           {p.packBarcode && (
                             <div className="product-metric-box">
-                              <span className="product-metric-label">Pack Barcode</span>
+                              <span className="product-metric-label">Pack Box Barcode</span>
                               <span className="product-metric-val">{p.packBarcode}</span>
                             </div>
                           )}
                           {p.barcode && (
                             <div className="product-metric-box" style={{ gridColumn: "1 / -1" }}>
-                              <span className="product-metric-label">Unit Barcode</span>
+                              <span className="product-metric-label">Barcode</span>
                               <span className="product-metric-val">{p.barcode}</span>
                             </div>
                           )}
                           {extraBarcodes.length > 0 && (
                             <div className="product-metric-box" style={{ gridColumn: "1 / -1" }}>
                               <span className="product-metric-label">
-                                Linked Bottle Barcodes ({extraBarcodes.length})
+                                Extra Bottle Barcodes ({extraBarcodes.length})
                               </span>
                               <span className="product-metric-val" style={{ fontSize: "0.8rem", wordBreak: "break-all" }}>
                                 {extraBarcodes.join(", ")}
@@ -695,7 +695,7 @@ export default function ProductTable({
                           >
                             <PlusCircle size={15} />
                             <span>
-                              {unitsPerPack > 1 ? `Restock +1 Pack (+${unitsPerPack})` : "Restock +10"}
+                              {unitsPerPack > 1 ? `+ 1 Pack (${unitsPerPack})` : "Restock +10"}
                             </span>
                           </button>
 
