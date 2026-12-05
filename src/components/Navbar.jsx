@@ -6,7 +6,6 @@ import {
   FileText,
   Trash2,
   LogOut,
-  Store,
   Calendar,
   AlertTriangle,
   IndianRupee,
@@ -109,11 +108,15 @@ export default function Navbar({
         <div className="sidebar-top">
           <Link to="/" className="logo">
             <span className="logo-badge" aria-hidden="true">
-              <Store size={20} />
+              <img
+                src="/icons/icon-192.png"
+                alt="TAJ"
+                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }}
+              />
             </span>
             <span className="logo-text">
               <span className="logo-title">Taj Enterprises</span>
-              <span className="logo-sub">Bakery Management</span>
+              <span className="logo-sub">TAJ · Bakery POS</span>
             </span>
           </Link>
 
@@ -195,12 +198,16 @@ export default function Navbar({
       <div className="main-area">
         <header className="topbar">
           <Link to="/" className="topbar-mobile-brand">
-            <span className="logo-badge" style={{ width: "34px", height: "34px" }}>
-              <Store size={17} />
+            <span className="logo-badge" style={{ width: "36px", height: "36px" }}>
+              <img
+                src="/icons/icon-192.png"
+                alt="TAJ"
+                style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }}
+              />
             </span>
-            <span className="logo-text">
+            <span className="logo-text" style={{ minWidth: 0 }}>
               <span className="logo-title" style={{ fontSize: "0.96rem" }}>Taj Enterprises</span>
-              <span className="logo-sub" style={{ fontSize: "0.64rem" }}>INR ₹</span>
+              <span className="logo-sub" style={{ fontSize: "0.64rem" }}>TAJ · INR ₹</span>
             </span>
           </Link>
 
@@ -221,7 +228,11 @@ export default function Navbar({
 
           <div className="topbar-actions">
             {lowStockCount > 0 && (
-              <Link to="/products?filter=low" style={{ textDecoration: "none" }}>
+              <Link
+                to="/products?filter=low"
+                className="topbar-low-stock"
+                style={{ textDecoration: "none" }}
+              >
                 <span className="status-pill pill-warning">
                   <AlertTriangle size={13} />
                   <span>{lowStockCount} Low Stock</span>
@@ -273,11 +284,12 @@ export default function Navbar({
             <button
               type="button"
               onClick={handleLogout}
-              className="ghost icon-btn mobile-logout-btn"
-              title="Sign Out"
-              aria-label="Sign Out"
+              className="mobile-logout-btn mobile-logout-pill"
+              title="Logout"
+              aria-label="Logout"
             >
-              <LogOut size={17} />
+              <LogOut size={15} />
+              <span>Logout</span>
             </button>
           </div>
         </header>

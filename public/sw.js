@@ -1,9 +1,16 @@
-const CACHE_NAME = "taj-bakery-shell-v1";
+const CACHE_NAME = "taj-bakery-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(["/", "/index.html", "/manifest.webmanifest"])
+      cache.addAll([
+        "/",
+        "/index.html",
+        "/manifest.webmanifest",
+        "/icons/icon-192.png",
+        "/icons/icon-512.png",
+        "/icons/apple-touch-icon.png"
+      ])
     )
   );
   self.skipWaiting();

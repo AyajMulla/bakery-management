@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuth } from "../auth/AuthContext";
-import { Phone, LogIn, KeyRound, Store, Eye, EyeOff } from "lucide-react";
+import { Phone, LogIn, KeyRound, Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
   const [mobile, setMobile] = useState("");
@@ -34,8 +34,12 @@ export default function LoginPage() {
   return (
     <div className="login-page-wrapper">
       <div className="login-card">
-        <div className="login-icon-box">
-          <Store size={32} />
+        <div className="login-icon-box" style={{ overflow: "hidden", padding: 0 }}>
+          <img
+            src="/icons/icon-192.png"
+            alt="TAJ"
+            style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "inherit" }}
+          />
         </div>
 
         <div className="login-header">

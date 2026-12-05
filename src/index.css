@@ -271,6 +271,7 @@ p { color: var(--text-light); margin: 0; }
   place-items: center;
   box-shadow: 0 8px 18px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.42);
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .logo-text {
@@ -406,8 +407,8 @@ p { color: var(--text-light); margin: 0; }
   position: sticky;
   top: 0;
   z-index: 800;
-  height: 64px;
-  padding: 0 28px;
+  min-height: calc(64px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 28px 0;
   background: rgba(255, 255, 255, 0.45);
   background-image: var(--glass-gradient);
   backdrop-filter: var(--glass-blur);
@@ -1588,7 +1589,9 @@ button.danger {
   }
 
   .topbar {
-    padding: 0 16px;
+    padding: env(safe-area-inset-top) 12px 0;
+    min-height: calc(60px + env(safe-area-inset-top));
+    gap: 8px;
   }
 
   .topbar-mobile-brand {
@@ -1596,14 +1599,44 @@ button.danger {
     align-items: center;
     gap: 9px;
     text-decoration: none;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
   }
 
-  .topbar-meta {
+  .topbar-mobile-brand .logo-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-meta,
+  .topbar-low-stock {
     display: none;
+  }
+
+  .topbar-actions {
+    flex-shrink: 0;
+    gap: 6px;
   }
 
   .mobile-logout-btn {
     display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .mobile-logout-pill {
+    width: auto;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 12px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    gap: 5px;
+    background: var(--danger-soft);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
+    white-space: nowrap;
   }
 
   .container {
@@ -1632,7 +1665,7 @@ button.danger {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     position: fixed;
-    bottom: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom));
     left: 12px;
     right: 12px;
     z-index: 1000;
