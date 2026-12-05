@@ -308,7 +308,7 @@ export default function KhataPage({
             style={{
               padding: "12px 20px",
               borderBottom: "1px solid var(--border-light)",
-              background: "#fcfaf6"
+              background: "rgba(255, 255, 255, 0.36)"
             }}
           >
             <div className="filter-pills">
@@ -447,8 +447,8 @@ export default function KhataPage({
                         onSubmit={handleSubmitTx}
                         style={{
                           padding: "12px",
-                          borderRadius: "10px",
-                          background: "#ffffff",
+                          borderRadius: "12px",
+                          background: "rgba(255, 255, 255, 0.56)",
                           border: "1px solid var(--border)",
                           display: "flex",
                           flexWrap: "wrap",
@@ -534,8 +534,8 @@ export default function KhataPage({
                                 alignItems: "center",
                                 gap: "10px",
                                 padding: "8px 10px",
-                                borderRadius: "8px",
-                                background: "#ffffff",
+                                borderRadius: "10px",
+                                background: "rgba(255, 255, 255, 0.54)",
                                 border: "1px solid var(--border-light)",
                                 fontSize: "0.84rem"
                               }}

@@ -244,7 +244,7 @@ export default function WastagePage({
             style={{
               padding: "12px 20px",
               borderBottom: "1px solid var(--border-light)",
-              background: "#fcfaf6"
+              background: "rgba(255, 255, 255, 0.36)"
             }}
           >
             <div className="filter-pills">

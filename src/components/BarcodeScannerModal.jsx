@@ -548,25 +548,16 @@ export default function BarcodeScannerModal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 2000,
-        background: "rgba(29, 20, 16, 0.72)",
-        backdropFilter: "blur(4px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "10px",
-        overflowY: "auto"
+      className="liquid-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="card"
+        className="liquid-modal-sheet"
         style={{
-          width: "100%",
           maxWidth: "460px",
-          padding: "16px",
+          padding: "18px",
           display: "flex",
           flexDirection: "column",
           gap: "12px"

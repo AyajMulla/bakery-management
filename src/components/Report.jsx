@@ -420,7 +420,7 @@ export default function Report({
               gap: "12px",
               padding: "14px 22px",
               borderTop: "1px solid var(--border-light)",
-              background: "#fcfaf6"
+              background: "rgba(255, 255, 255, 0.36)"
             }}
           >
             <span style={{ fontSize: "0.84rem", color: "var(--text-light)" }}>

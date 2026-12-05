@@ -499,7 +499,13 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <ScrollToTop />
-        <Toaster position="top-right" />
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            className: "liquid-toast",
+            duration: 3000
+          }}
+        />
         <AppShell />
       </BrowserRouter>
     </AuthProvider>

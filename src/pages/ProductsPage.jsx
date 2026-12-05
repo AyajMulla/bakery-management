@@ -462,9 +462,9 @@ export default function ProductsPage({
               type="button"
               onClick={() => setShowBillPanel((prev) => !prev)}
               style={{
-                background: billCount > 0 ? "var(--secondary)" : "rgba(255, 255, 255, 0.14)",
-                color: "#ffffff",
-                border: "1px solid rgba(255, 255, 255, 0.28)"
+                background: billCount > 0 ? "rgba(255, 255, 255, 0.92)" : "rgba(255, 255, 255, 0.18)",
+                color: billCount > 0 ? "var(--primary)" : "#ffffff",
+                border: "1px solid rgba(255, 255, 255, 0.34)"
               }}
             >
               <ShoppingCart size={16} />
@@ -501,9 +501,9 @@ export default function ProductsPage({
                 }
               }}
               style={{
-                background: "#ffffff",
-                color: "var(--primary-dark)",
-                boxShadow: "0 4px 14px rgba(0, 0, 0, 0.18)"
+                background: "rgba(255, 255, 255, 0.92)",
+                color: "var(--primary)",
+                boxShadow: "0 6px 18px rgba(15, 23, 42, 0.16)"
               }}
             >
               {showAddForm ? <X size={17} /> : <Plus size={17} />}
@@ -610,7 +610,7 @@ export default function ProductsPage({
       {linkDraft && safeProducts.length > 0 && (
         <form
           onSubmit={handleLinkAndBill}
-          className="card"
+          className="card liquid-sheet-enter"
           style={{
             padding: "16px 18px",
             background: "var(--accent-soft)",
@@ -692,7 +692,7 @@ export default function ProductsPage({
       {/* UNDO LAST SALE QUICK BANNER */}
       {lastSale && onDeleteSale && (
         <div
-          className="card"
+          className="card liquid-sheet-enter"
           style={{
             padding: "12px 18px",
             display: "flex",
@@ -713,7 +713,7 @@ export default function ProductsPage({
             style={{
               padding: "6px 12px",
               fontSize: "0.82rem",
-              background: "#ffffff",
+              background: "rgba(255, 255, 255, 0.72)",
               color: "var(--danger)",
               borderColor: "var(--danger-border)"
             }}
@@ -726,7 +726,7 @@ export default function ProductsPage({
 
       {/* MULTI-ITEM COUNTER BILL PANEL */}
       {showBillPanel && (
-        <section className="card" aria-label="Counter Bill">
+        <section className="card liquid-sheet-enter" aria-label="Counter Bill">
           <div className="section-head">
             <h3 className="section-title">
               <ShoppingCart size={18} color="var(--primary)" />

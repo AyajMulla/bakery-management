@@ -246,7 +246,7 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
       : COLD_DRINK_SIZES;
 
   return (
-    <div className="card" style={{ animation: "fadeIn 0.25s ease-out" }}>
+    <div className="card liquid-sheet-enter">
       <div className="section-head">
         <div>
           <h3 className="section-title">
@@ -354,9 +354,9 @@ export default function AddProduct({ onAdd, onCancel, initialData = null }) {
             style={{
               gridColumn: "1 / -1",
               padding: "12px 14px",
-              borderRadius: "12px",
-              background: "var(--bg)",
-              border: "1px solid var(--border-light)",
+              borderRadius: "14px",
+              background: "rgba(255, 255, 255, 0.42)",
+              border: "1px solid var(--border)",
               display: "flex",
               flexDirection: "column",
               gap: "12px"
